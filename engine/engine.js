@@ -713,26 +713,42 @@
 
  // A save-driven chest planner. Three honest, save-grounded pieces:
  //  (1) the per-type AUTO-OPEN cooldown + stockpile capacity (from chestInfo / runes);
- //  (2) the FIELD-DROP cooldown — chests are server-limited to ~1 every 5 min, a single
- //      limit SHARED across all chest types (community-measured on Steam; the reduce-time
- //      runes only trim a few seconds). It is global, NOT per-stage — so rotating stages
- //      cannot earn more chests; stage choice is about loot quality, not chest count;
+ //  (2) the FIELD-DROP cooldown — the minimum time between two drops of a chest type. It
+ //      depends on the difficulty you farm (read from the save's current stage key) and on
+ //      the chest type, per the official patch notes (see CHEST_DROP below). It is not
+ //      per-stage, so rotating stages cannot earn more chests;
  //  (3) the best reachable stage to farm for chest loot — the wishlist farm (favFarm) when
  //      the player has starred gear, else the recommended farm — annotated with the player's
  //      real clear time and how many clears fit inside one drop window.
  // Fill-time is only estimated for a type with NO auto-open (it then piles up at the drop
  // cadence: capacity * dropCooldown). With auto-open faster than the drop cadence a stockpile
  // never fills; an auto-open SLOWER than drops (boss) only slowly stockpiles — flagged, not
- // given a false precise countdown, since the shared-cooldown interplay isn't verified.
- const CHEST_DROP_COOLDOWN = 300;
+ // given a false precise countdown.
+ //
+ // Field-drop minimums from the official notes: 1.02.03 (2026-09-14) cut Nightmare normal
+ // chests 5 -> 4 min and stage-boss chests 8 -> 6 min, and Hell/Torment stage-boss chests
+ // 8 -> 7 min. Everything else keeps the pre-patch 5 min (normal) / 8 min (stage boss). 1.00.24
+ // trimmed normal and stage chests "slightly" without publishing numbers, so treat these as
+ // upper bounds. No note gives an act-boss figure, so act-boss chests use the normal one.
+ // Stage keys encode difficulty in the thousands digit (1101 = Normal 1-1, 2101 = Nightmare 1-1).
+ const DIFFICULTIES = { 1: 'NORMAL', 2: 'NIGHTMARE', 3: 'HELL', 4: 'TORMENT' };
+ function difficultyOf(stageKey) { return DIFFICULTIES[Math.floor((+stageKey || 0) / 1000)] || null; }
+ const CHEST_DROP = {
+ NORMAL: { normal: 300, boss: 480 }, NIGHTMARE: { normal: 240, boss: 360 },
+ HELL: { normal: 300, boss: 420 }, TORMENT: { normal: 300, boss: 420 },
+ };
+ const CHEST_DROP_COOLDOWN = CHEST_DROP.NORMAL.normal;
+ function chestDrop(difficulty) { const d = CHEST_DROP[difficulty] || CHEST_DROP.NORMAL; return { normal: d.normal, boss: d.boss, act: d.normal }; }
  function chestPlan(psd, opts) {
  opts = opts || {};
- const ci = chestInfo(psd), drop = CHEST_DROP_COOLDOWN;
+ const cs = (psd && psd.commonSaveData) || {};
+ const difficulty = difficultyOf(cs.currentStageKey) || difficultyOf(cs.maxCompletedStage);
+ const ci = chestInfo(psd), drops = chestDrop(difficulty), drop = drops.normal;
  const types = ['normal', 'boss', 'act'].map(k => {
- const c = ci[k];
- const slowOpen = c.unlocked && c.cooldown > drop;
- const fillSec = (!c.unlocked && c.capacity > 0) ? c.capacity * drop : null;
- return { kind: k, unlocked: c.unlocked, cooldown: c.cooldown, base: c.base, reduce: c.reduce, capacity: c.capacity, slowOpen, fillSec };
+ const c = ci[k], dk = drops[k];
+ const slowOpen = c.unlocked && c.cooldown > dk;
+ const fillSec = (!c.unlocked && c.capacity > 0) ? c.capacity * dk : null;
+ return { kind: k, unlocked: c.unlocked, cooldown: c.cooldown, base: c.base, reduce: c.reduce, capacity: c.capacity, dropCooldown: dk, slowOpen, fillSec };
  });
  let best = null, source = null;
  const favKeys = (opts.favKeys || []).map(Number).filter(Boolean);
@@ -746,7 +762,89 @@
  if (!best && farm) { const r = farm.recommend || farm.current || farm.frontier;
  if (r) { best = { key: r.key, lvl: r.lvl, label: r.label, clearTime: r.clearTime }; source = 'recommend'; } }
  if (best && best.clearTime > 0) best.clearsPerWindow = drop / best.clearTime;
- return { dropCooldown: drop, types, best, source };
+ return { dropCooldown: drop, difficulty: difficulty || 'NORMAL', difficultyKnown: !!difficulty, drops, types, best, source };
+ }
+
+ // ── items the bundled data doesn't know ───────────────────────────────────
+ // The game ships content faster than the wiki dump this bundle is built from (Plaguelands
+ // gear, relics, rift "Lost Equipment"…). Those items still sit in the save; list them so the
+ // UI can say "N items are newer than the data" instead of silently showing bare #keys.
+ // Uses the same 9-digit "...900" variant fallback as inventory().
+ function unknownItems(psd) {
+ const by = {};
+ for (const it of (psd && psd.itemSaveDatas) || []) {
+ const key = it.ItemKey; if (!key) continue;
+ if (DB.items[String(key)] || DB.items[String(Math.floor(key / 1000))]) continue;
+ (by[key] = by[key] || { key: key, count: 0 }).count++;
+ }
+ return Object.values(by).sort((a, b) => b.count - a.count || a.key - b.key);
+ }
+
+ // ── official Steam news ───────────────────────────────────────────────────
+ // Pick the newest game version announced in Steam news items ({title, date, url}). Titles
+ // spell it "[Ver 1.4.0]", "ver 1.00.24", "Ver. 1.00.05" or "[1.01.05]"; returns null if none.
+ function versionInTitle(title) {
+ const m = String(title || '').match(/(?:\bver(?:sion)?\.?\s*|\[)(\d+\.\d+(?:\.\d+)?)/i);
+ return m ? m[1] : null;
+ }
+ function cmpVersion(a, b) {
+ const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number);
+ for (let i = 0; i < Math.max(A.length, B.length); i++) { const d = (A[i] || 0) - (B[i] || 0); if (d) return d; }
+ return 0;
+ }
+ function latestPatch(items) {
+ let best = null;
+ for (const n of items || []) {
+ const v = versionInTitle(n.title); if (!v) continue;
+ if (!best || cmpVersion(v, best.version) > 0) best = { version: v, title: n.title, date: n.date, url: n.url };
+ }
+ return best;
+ }
+
+ // ── price history ─────────────────────────────────────────────────────────
+ // Append a price point ([ms, number]) to a series, keeping it short: a new point is stored when
+ // the price changed or the last point is at least minGapMs old; the series keeps the newest max.
+ function pushPricePoint(series, t, price, opts) {
+ opts = opts || {}; const minGap = opts.minGapMs != null ? opts.minGapMs : 3600e3, max = opts.max || 40;
+ series = Array.isArray(series) ? series.slice() : [];
+ if (!(price >= 0) || !Number.isFinite(price) || !(t > 0)) return series;
+ const last = series[series.length - 1];
+ if (last && t <= last[0]) return series;
+ if (last && last[1] === price && t - last[0] < minGap) return series;
+ series.push([t, price]);
+ return series.length > max ? series.slice(series.length - max) : series;
+ }
+ // Change of the latest point against the oldest point inside the window (default 7 days);
+ // null until there are two points at least minSpanMs apart.
+ function priceTrend(series, now, opts) {
+ opts = opts || {}; const win = opts.windowMs || 7 * 86400e3, minSpan = opts.minSpanMs != null ? opts.minSpanMs : 6 * 3600e3;
+ if (!Array.isArray(series) || series.length < 2) return null;
+ const last = series[series.length - 1], from = series.find(p => p[0] >= (now || last[0]) - win);
+ if (!from || from === last || last[0] - from[0] < minSpan || !(from[1] > 0)) return null;
+ return { from: from[1], to: last[1], pct: (last[1] - from[1]) / from[1] * 100, spanMs: last[0] - from[0] };
+ }
+
+ // ── shareable build ───────────────────────────────────────────────────────
+ // A compact, save-free snapshot of the party for a share link: hero class key, level, the
+ // template key of each equipped slot, and the headline numbers. No ids, names or Steam data.
+ function buildSnapshot(psd, rec, meta) {
+ const heroes = [];
+ const byUid = {}; for (const it of (psd && psd.itemSaveDatas) || []) byUid[String(it.UniqueId)] = it.ItemKey;
+ const saveHero = {}; for (const h of (psd && psd.heroSaveDatas) || []) saveHero[h.heroKey] = h;
+ // without a save (demo), fall back to the recommendation's per-slot current gear
+ const recGear = {}; for (const sl of (rec && rec.gear && rec.gear.slots) || []) if (sl.current && sl.current.itemKey) (recGear[sl.heroKey] = recGear[sl.heroKey] || {})[sl.slot] = sl.current.itemKey;
+ for (const h of (rec && rec.heroes) || []) {
+ const sh = saveHero[h.heroKey], rg = recGear[h.heroKey];
+ const gear = sh ? (sh.equippedItemIds || []).map(u => (u && byUid[String(u)]) || 0) : (rg ? Array.from({ length: 10 }, (_, i) => +rg[i] || 0) : []);
+ heroes.push([h.heroKey, h.level || 0, gear, Math.round(h.dps || 0), Math.round(h.ehp || 0)]);
+ }
+ const cs = (psd && psd.commonSaveData) || {};
+ return { v: 1, gv: (meta && meta.version) || cs.version || null, st: +(cs.maxCompletedStage || (rec && rec.meta && rec.meta.currentStage)) || null, h: heroes };
+ }
+ function validSnapshot(o) {
+ const num = x => x == null || Number.isFinite(x);
+ return !!(o && o.v === 1 && Array.isArray(o.h) && o.h.length <= 8 && (o.gv == null || typeof o.gv === 'string') && num(o.st)
+ && o.h.every(h => Array.isArray(h) && Number.isFinite(h[0]) && num(h[1]) && num(h[3]) && num(h[4]) && Array.isArray(h[2]) && h[2].length <= 12 && h[2].every(Number.isFinite)));
  }
 
  // ── inventory / stash browser ────────────────────────────────────────────
@@ -917,7 +1015,7 @@
  collect, aggregate, dps, ehp, power, mitigation,
  runeContrib, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,
- bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, inventory, storageGrid,
+ bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, difficultyOf, chestDrop, CHEST_DROP_COOLDOWN, unknownItems, versionInTitle, latestPatch, pushPricePoint, priceTrend, buildSnapshot, validSnapshot, inventory, storageGrid,
  OFFLINE_RUNES: { gold: OFFLINE_GOLD_RUNES, exp: OFFLINE_EXP_RUNES, unlock: OFFLINE_UNLOCK_RUNE } };
  g.TBHEngine = API;
  if (typeof module !== 'undefined' && module.exports) module.exports = API;

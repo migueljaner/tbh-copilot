@@ -533,7 +533,31 @@ body.light .sslot.ready{background:var(--panel2)}
 .rec-add{display:flex;gap:8px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line2)}
 .rec-add select{flex:1;min-width:0;background:var(--art-screen);color:var(--ink);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font-family:var(--mono);font-size:13px}
 .rec-add input{width:96px;flex:none;background:var(--art-screen);color:var(--ink);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font-family:var(--mono);font-size:13px}
-</style></head><body><div class="wrap" id="stage"><div class="top"><div class="logo">TBH <b>CO·PILOT</b></div><div class="live"><span class="dot" id="dot"></span><span id="connTxt">—</span></div><button class="rfbtn" id="refreshBtn"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3.5v5h-5"/></svg></button><button class="rfbtn" id="notifBtn"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M12 22a2.3 2.3 0 0 0 2.3-2.3H9.7A2.3 2.3 0 0 0 12 22Zm7-5.5v-1l-1.6-1.6V9.6c0-3-1.8-5.4-4.4-6V3a1 1 0 1 0-2 0v.6c-2.6.6-4.4 3-4.4 6v4.3L5 15.5v1Z"/></svg></button><button class="rfbtn" id="themeBtn"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M12 4a8 8 0 1 0 8 8c0-.4 0-.8-.1-1.2A6.2 6.2 0 0 1 11.2 4.1c.3-.1.5-.1.8-.1Z"/></svg></button><div class="sp"></div><select class="lang" id="lang"></select><select class="lang cur" id="cur"></select><button class="chip shareb" id="shareBtn" title="share"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg></button><div class="chip" id="ptime">—</div><div class="chip" id="ver">v—</div></div><div class="banner" id="banner"></div><div class="strip"><img class="strip-boss" id="stripBoss" alt="" onerror="this.style.display='none'"><div class="s-gold"><div class="lbl"><span id="lblGold">GOLD</span></div><div class="numrow"><span class="coin sprite-tile"><img src="assets/game/runes/AdditionalGold.png" alt="" onerror="this.parentNode.style.display='none'"></span><div class="num" id="gold">0</div></div><div class="sub"><b id="ghr">—</b><span id="lblPerH">/h</span> · <span id="curStage">—</span></div></div><div class="s-stat"><div class="k" id="lblPow">DPS</div><div class="v pow" id="partyPow">—</div></div></div><div class="tabs" id="tabs"></div><div class="pane" id="pane-overview"><div id="coachCard"></div><div id="ovHeroes"></div><div class="grid2"><div class="panel"><div class="ptitle" id="tDoNow">DO NOW</div><div id="doNow"></div></div><div class="panel"><div class="ptitle" style="--c:var(--good)" id="tSummary">SUMMARY</div><div id="ovSummary"></div></div></div><div class="panel" style="margin-top:14px"><div class="ptitle" style="--c:var(--exp)" id="tTimeline">TIMELINE</div><div id="timeline"></div></div></div><div class="pane" id="pane-builds"><div class="note" id="buildsIntro" style="margin-bottom:14px"></div><div class="panel"><div class="ptitle" style="--c:var(--gold)" id="tBuildTeams">TEAM COMPS</div><div id="teamBuilds"></div></div><div class="panel" style="margin-top:14px"><div class="ptitle" style="--c:var(--violet)" id="tBuildClasses">BY CLASS</div><div id="classBuilds"></div></div></div><div class="pane" id="pane-farm"><div class="grid2"><div class="panel"><div class="ptitle" style="--c:var(--exp)" id="tFarm2">FARM</div><div id="farm"></div></div><div class="panel"><div class="ptitle" style="--c:var(--warn)" id="tIdle2">IDLE</div><div id="idle"></div></div></div><div class="panel" id="fpTable" style="margin-top:14px"><div class="ptitle" style="--c:var(--gold)" id="tStages">STAGES</div><div id="farmtable"></div></div><div class="panel" style="margin-top:14px"><div class="ptitle" style="--c:var(--violet)" id="tPets">PETS</div><div id="pets"></div></div></div><div class="pane" id="pane-records"><div class="note" id="recordsIntro" style="margin-bottom:14px"></div><div class="panel"><div class="ptitle" style="--c:var(--exp)" id="tRecords">RECORDS</div><div id="recordsBody"></div></div></div><div class="pane" id="pane-runes"><div class="panel"><div class="ptitle" style="--c:var(--pow)" id="tRunes2">RUNES</div><div class="treewrap"><svg id="tree" preserveAspectRatio="xMidYMid meet"></svg><div class="tctl"><button id="tFit">fit</button><button id="tIn">+</button><button id="tOut">−</button></div><div class="thint" id="thint"></div><div class="tdetail" id="tdetail"></div></div><div class="legend" id="legend"></div><div class="gsl"><span class="gsl-pre" id="gslPre">enable up to</span><input type="range" id="gslRange" min="0" max="1000" value="1000"><input type="number" id="gslNum" class="gsl-num" min="0" placeholder="gold"><span class="gsl-val" id="gslVal">all</span></div></div><div class="panel"><div class="ptitle" style="--c:var(--gold)" id="tReco">RECOMENDAR</div><div class="catbtns" id="catBtns"></div><div id="recoList"></div></div><div class="panel" style="margin-top:14px"><div class="ptitle" style="--c:var(--good)" id="tCartPlan">SPENDING PLAN</div><div class="note" id="cartHint" style="margin-top:0"></div><div id="goldCart"></div></div></div><div class="pane" id="pane-whatif"><div class="panel"><div class="ptitle" style="--c:#9db4ff" id="tGear">GEAR</div><div class="herobar" id="wfHeroBar"></div><div class="gsl"><span class="gsl-pre" id="gearLvlPre">up to level</span><input type="range" id="gearLvlRange" min="1" max="100" step="1" value="30"><span class="gsl-val" id="gearLvlVal">30</span></div><div class="slotbar" id="wfSlots"></div><div class="mktnote"></div><div id="wfCands"></div></div><div class="grid2" style="margin-top:14px"><div class="panel"><div class="ptitle" style="--c:var(--good)" id="tProg">PROGRESSION</div><div id="gearProg"></div></div><div class="panel"><div class="ptitle" style="--c:var(--gold)" id="tSynth">SYNTHESIS</div><div id="synth"></div></div></div></div><div class="pane" id="pane-items"><div class="panel"><div class="ptitle" style="--c:var(--gold)" id="tItems">ITEMS</div><div id="itemsBar"></div><div class="note" id="itemsCount" style="margin-top:0"></div><div id="itemsList"></div></div></div><div class="pane" id="pane-research"><div class="panel" id="rsCartPanel"><div class="ptitle" style="--c:var(--gold)" id="tCart">CART</div><div id="rsCart"></div></div><div class="panel"><div class="ptitle" style="--c:var(--good)" id="tResearch">RESEARCH</div><div class="mktnote"></div><div id="rsTop"></div><div id="rsList"></div></div></div><div class="pane" id="pane-sell"><div class="stashworth" id="stashWorth"></div><div class="panel"><div class="ptitle" style="--c:var(--gold)" id="tSellSlots">LISTING SLOTS</div><div class="note" id="sellSlotNote" style="margin-top:0"></div><div id="sellSlots" class="sellslots"></div></div><div class="panel" style="margin-top:14px"><div class="ptitle" style="--c:var(--good)" id="tSell">BEST TO SELL</div><div class="mktnote"></div><div class="note" id="sellIntro" style="margin-top:0"></div><div id="sellBar" class="sellbar"></div><div class="sellsum" id="sellSummary"></div><div id="sellList"></div></div></div><div class="pane" id="pane-cube"><div class="panel"><div class="ptitle" style="--c:var(--violet)" id="tCube">CUBE · CRAFT ROI</div><div class="note" id="cubeIntro" style="margin-top:0"></div><div class="mktnote"></div><div id="cubeTiers" class="cubetiers"></div></div><div class="panel" style="margin-top:14px"><div id="cubeBody"></div></div></div><div class="pane" id="pane-chests"><div class="panel"><div class="ptitle" style="--c:var(--violet)" id="tChests">CHESTS</div><div class="note" id="chestIntro" style="margin-top:0"></div><div id="chestList"></div><div class="chestctl"><span class="gsl-pre" id="chestVolLbl">alert volume</span><input type="range" id="chestVol" min="0" max="100" value="60"><button class="fsort" id="chestTest">test</button></div></div></div><div class="foot" id="foot">100% local</div></div><div class="gate" id="gate"><div class="gcard"><div class="glogo">TBH <b>CO·PILOT</b></div><p id="gateMsg">—</p><button class="btn" id="connectBtn"> CONNECT</button><button class="btn ghost" id="demoBtn">demo</button><div class="gerr" id="gerr"></div><div class="gnote" id="gnote">SaveFile_Live.es3 · AppData\LocalLow\TesseractStudio\TaskbarHero</div><input type="file" id="fileInput" accept=".es3" style="display:none"></div></div><div class="hsheet" id="hsheet"><div class="hs-card" id="hsCard"></div></div><div class="toast" id="toast"></div><script src="engine/gamedata.js?v=82"></script><script src="engine/i18n.js?v=82"></script><script src="engine/engine.js?v=82"></script><script src="engine/demo.js?v=82"></script><script src="engine/gearnames.js?v=82"></script><script src="engine/materialfx.js?v=82"></script><script src="engine/itemnames.js?v=82"></script><script src="engine/builds.js?v=82"></script><script>
+
+.newsrow{display:flex;gap:10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}.newsrow:last-child{border-bottom:0}
+.newsrow a{color:var(--ink);text-decoration:none}.newsrow a:hover{text-decoration:underline}
+.newsdate{color:var(--dim);font-family:var(--mono);font-size:11.5px;white-space:nowrap;min-width:78px}
+.newsnew{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#0c0f18;background:var(--good);border-radius:4px;padding:1px 5px;margin-left:6px}
+.newsver{display:inline-block;font-family:var(--mono);font-size:12px;color:var(--gold);margin-bottom:6px}
+.integwarn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,var(--line))}
+.unkkeys{font-family:var(--mono);font-size:11.5px;color:var(--dim);margin-top:4px;word-break:break-word}
+.ptrend{font-family:var(--mono);font-size:11px;margin-left:5px}.ptrend.up{color:var(--bad)}.ptrend.dn{color:var(--good)}
+.swspark{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11.5px;color:var(--dim)}.swspark svg{overflow:visible}
+.alrow{display:grid;grid-template-columns:34px 1fr auto auto;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}.alrow:last-child{border-bottom:0}
+.alrow img{width:30px;height:30px;image-rendering:pixelated}
+.alnm{font-size:13px;color:var(--ink)}.alnm .sg{color:var(--dim);font-size:11.5px;margin-left:4px}
+.alnow{font-family:var(--mono);font-size:12px;color:var(--mut);text-align:right}
+.alin{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--dim)}.alin input{width:78px;background:#0d1220;border:1px solid var(--line2);border-radius:6px;color:var(--ink);padding:4px 6px;font-family:var(--mono);font-size:12px}
+.alhit{color:var(--good);font-weight:700}
+.albar{display:flex;align-items:center;gap:10px;margin:8px 0 4px}
+.sbov{position:fixed;inset:0;background:#05070cd9;z-index:9999;display:flex;align-items:flex-start;justify-content:center;padding:6vh 14px;overflow:auto}
+.sbbox{width:min(560px,100%);border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,var(--panel),var(--bg2));padding:16px;box-shadow:0 30px 60px -20px #000}
+.sbhero{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.sbhero:last-of-type{border-bottom:0}
+.sbsprite{width:44px;height:44px;image-rendering:pixelated;border:1px solid color-mix(in srgb,var(--c) 50%,var(--line));border-radius:8px;background:#0d1220}
+.sbgear{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.sbg{width:28px;height:28px;border:1px solid var(--gc);border-radius:6px;display:inline-flex;align-items:center;justify-content:center;background:#0d1220}.sbg img{width:24px;height:24px;image-rendering:pixelated}
+.sbcopy{width:100%;margin-top:6px;background:#0d1220;border:1px solid var(--line2);color:var(--ink);border-radius:6px;padding:4px 6px;font-size:11px}
+body.light .note,body.light .alin input,body.light .sbg,body.light .sbsprite,body.light .sbcopy{background:#f4f6fb}
+</style></head><body><div class="wrap" id="stage"><div class="top"><div class="logo">TBH <b>CO·PILOT</b></div><div class="live"><span class="dot" id="dot"></span><span id="connTxt">—</span></div><button class="rfbtn" id="refreshBtn"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3.5v5h-5"/></svg></button><button class="rfbtn" id="notifBtn"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M12 22a2.3 2.3 0 0 0 2.3-2.3H9.7A2.3 2.3 0 0 0 12 22Zm7-5.5v-1l-1.6-1.6V9.6c0-3-1.8-5.4-4.4-6V3a1 1 0 1 0-2 0v.6c-2.6.6-4.4 3-4.4 6v4.3L5 15.5v1Z"/></svg></button><button class="rfbtn" id="themeBtn"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M12 4a8 8 0 1 0 8 8c0-.4 0-.8-.1-1.2A6.2 6.2 0 0 1 11.2 4.1c.3-.1.5-.1.8-.1Z"/></svg></button><div class="sp"></div><select class="lang" id="lang"></select><select class="lang cur" id="cur"></select><button class="chip shareb" id="linkBtn" title="link"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></button><button class="chip shareb" id="shareBtn" title="share"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg></button><div class="chip" id="ptime">—</div><div class="chip" id="ver">v—</div></div><div class="banner" id="banner"></div><div class="strip"><img class="strip-boss" id="stripBoss" alt="" onerror="this.style.display='none'"><div class="s-gold"><div class="lbl"><span id="lblGold">GOLD</span></div><div class="numrow"><span class="coin sprite-tile"><img src="assets/game/runes/AdditionalGold.png" alt="" onerror="this.parentNode.style.display='none'"></span><div class="num" id="gold">0</div></div><div class="sub"><b id="ghr">—</b><span id="lblPerH">/h</span> · <span id="curStage">—</span></div></div><div class="s-stat"><div class="k" id="lblPow">DPS</div><div class="v pow" id="partyPow">—</div></div></div><div class="tabs" id="tabs"></div><div class="pane" id="pane-overview"><div id="coachCard"></div><div id="ovHeroes"></div><div class="panel" id="newsPanel" style="margin-bottom:14px"></div><div class="grid2"><div class="panel"><div class="ptitle" id="tDoNow">DO NOW</div><div id="doNow"></div></div><div class="panel"><div class="ptitle" style="--c:var(--good)" id="tSummary">SUMMARY</div><div id="ovSummary"></div></div></div><div class="panel" style="margin-top:14px"><div class="ptitle" style="--c:var(--exp)" id="tTimeline">TIMELINE</div><div id="timeline"></div></div></div><div class="pane" id="pane-builds"><div class="note" id="buildsIntro" style="margin-bottom:14px"></div><div class="panel"><div class="ptitle" style="--c:var(--gold)" id="tBuildTeams">TEAM COMPS</div><div id="teamBuilds"></div></div><div class="panel" style="margin-top:14px"><div class="ptitle" style="--c:var(--violet)" id="tBuildClasses">BY CLASS</div><div id="classBuilds"></div></div></div><div class="pane" id="pane-farm"><div class="grid2"><div class="panel"><div class="ptitle" style="--c:var(--exp)" id="tFarm2">FARM</div><div id="farm"></div></div><div class="panel"><div class="ptitle" style="--c:var(--warn)" id="tIdle2">IDLE</div><div id="idle"></div></div></div><div class="panel" id="fpTable" style="margin-top:14px"><div class="ptitle" style="--c:var(--gold)" id="tStages">STAGES</div><div id="farmtable"></div></div><div class="panel" style="margin-top:14px"><div class="ptitle" style="--c:var(--violet)" id="tPets">PETS</div><div id="pets"></div></div></div><div class="pane" id="pane-records"><div class="note" id="recordsIntro" style="margin-bottom:14px"></div><div class="panel"><div class="ptitle" style="--c:var(--exp)" id="tRecords">RECORDS</div><div id="recordsBody"></div></div></div><div class="pane" id="pane-runes"><div class="panel"><div class="ptitle" style="--c:var(--pow)" id="tRunes2">RUNES</div><div class="treewrap"><svg id="tree" preserveAspectRatio="xMidYMid meet"></svg><div class="tctl"><button id="tFit">fit</button><button id="tIn">+</button><button id="tOut">−</button></div><div class="thint" id="thint"></div><div class="tdetail" id="tdetail"></div></div><div class="legend" id="legend"></div><div class="gsl"><span class="gsl-pre" id="gslPre">enable up to</span><input type="range" id="gslRange" min="0" max="1000" value="1000"><input type="number" id="gslNum" class="gsl-num" min="0" placeholder="gold"><span class="gsl-val" id="gslVal">all</span></div></div><div class="panel"><div class="ptitle" style="--c:var(--gold)" id="tReco">RECOMENDAR</div><div class="catbtns" id="catBtns"></div><div id="recoList"></div></div><div class="panel" style="margin-top:14px"><div class="ptitle" style="--c:var(--good)" id="tCartPlan">SPENDING PLAN</div><div class="note" id="cartHint" style="margin-top:0"></div><div id="goldCart"></div></div></div><div class="pane" id="pane-whatif"><div class="panel"><div class="ptitle" style="--c:#9db4ff" id="tGear">GEAR</div><div class="herobar" id="wfHeroBar"></div><div class="gsl"><span class="gsl-pre" id="gearLvlPre">up to level</span><input type="range" id="gearLvlRange" min="1" max="100" step="1" value="30"><span class="gsl-val" id="gearLvlVal">30</span></div><div class="slotbar" id="wfSlots"></div><div class="mktnote"></div><div id="wfCands"></div></div><div class="grid2" style="margin-top:14px"><div class="panel"><div class="ptitle" style="--c:var(--good)" id="tProg">PROGRESSION</div><div id="gearProg"></div></div><div class="panel"><div class="ptitle" style="--c:var(--gold)" id="tSynth">SYNTHESIS</div><div id="synth"></div></div></div></div><div class="pane" id="pane-items"><div class="panel"><div class="ptitle" style="--c:var(--gold)" id="tItems">ITEMS</div><div id="itemsBar"></div><div class="note" id="itemsCount" style="margin-top:0"></div><div id="itemsUnknown"></div><div id="itemsList"></div></div></div><div class="pane" id="pane-research"><div class="panel" id="rsCartPanel"><div class="ptitle" style="--c:var(--gold)" id="tCart">CART</div><div id="rsCart"></div></div><div class="panel"><div class="ptitle" style="--c:var(--good)" id="tResearch">RESEARCH</div><div class="mktnote"></div><div id="rsTop"></div><div id="rsList"></div></div></div><div class="pane" id="pane-sell"><div class="stashworth" id="stashWorth"></div><div class="panel"><div class="ptitle" style="--c:var(--gold)" id="tSellSlots">LISTING SLOTS</div><div class="note" id="sellSlotNote" style="margin-top:0"></div><div id="sellSlots" class="sellslots"></div></div><div class="panel" style="margin-top:14px"><div class="ptitle" style="--c:var(--good)" id="tSell">BEST TO SELL</div><div class="mktnote"></div><div class="note" id="sellIntro" style="margin-top:0"></div><div id="sellBar" class="sellbar"></div><div class="sellsum" id="sellSummary"></div><div id="sellList"></div></div><div class="panel" style="margin-top:14px"><div class="ptitle" style="--c:var(--violet)" id="tAlerts">PRICE ALERTS</div><div class="note" id="alertIntro" style="margin-top:0"></div><div id="alertList"></div></div></div><div class="pane" id="pane-cube"><div class="panel"><div class="ptitle" style="--c:var(--violet)" id="tCube">CUBE · CRAFT ROI</div><div class="note" id="cubeIntro" style="margin-top:0"></div><div class="mktnote"></div><div id="cubeTiers" class="cubetiers"></div></div><div class="panel" style="margin-top:14px"><div id="cubeBody"></div></div></div><div class="pane" id="pane-chests"><div class="panel"><div class="ptitle" style="--c:var(--violet)" id="tChests">CHESTS</div><div class="note" id="chestIntro" style="margin-top:0"></div><div id="chestList"></div><div class="chestctl"><span class="gsl-pre" id="chestVolLbl">alert volume</span><input type="range" id="chestVol" min="0" max="100" value="60"><button class="fsort" id="chestTest">test</button></div></div></div><div class="foot" id="foot">100% local</div></div><div class="gate" id="gate"><div class="gcard"><div class="glogo">TBH <b>CO·PILOT</b></div><p id="gateMsg">—</p><button class="btn" id="connectBtn"> CONNECT</button><button class="btn ghost" id="demoBtn">demo</button><div class="gerr" id="gerr"></div><div class="gnote" id="gnote">SaveFile_Live.es3 · AppData\LocalLow\TesseractStudio\TaskbarHero</div><input type="file" id="fileInput" accept=".es3" style="display:none"></div></div><div class="hsheet" id="hsheet"><div class="hs-card" id="hsCard"></div></div><div class="toast" id="toast"></div><script src="engine/gamedata.js?v=83"></script><script src="engine/i18n.js?v=83"></script><script src="engine/engine.js?v=83"></script><script src="engine/demo.js?v=83"></script><script src="engine/gearnames.js?v=83"></script><script src="engine/materialfx.js?v=83"></script><script src="engine/itemnames.js?v=83"></script><script src="engine/builds.js?v=83"></script><script>
 const PASSWORD='emuMqG3bLYJ938ZDCfieWJ';
 const $=id=>document.getElementById(id);
 const DB=window.TBH_DB,I18N=window.TBH_I18N,ENG=window.TBHEngine;
@@ -682,7 +706,7 @@ async function fetchJina(u){if(Date.now()<jinaBenchedUntil)return null;await jin
 const mktInflight=new Map();
 function fetchProxy(u){let p=mktInflight.get(u);if(!p){p=fetchProxyOnce(u).finally(()=>mktInflight.delete(u));mktInflight.set(u,p);}return p;}
 async function fetchProxyOnce(u){const jj=await fetchJina(u);if(jj){setMktDown(false);return jj;}for(const mk of PROXIES){const pu=mk(u);try{const r=await fetch(pu);if(!r.ok){console.warn('[market] '+new URL(pu).host+' HTTP '+r.status);continue;}const j=await r.json();if(j){setMktDown(false);return j;}}catch(e){console.warn('[market] '+new URL(pu).host+': '+(e&&e.message||e));}}console.warn('[market] all CORS proxies failed for '+u);setMktDown(true);return null;}
-function savePriceCache(){try{localStorage.setItem('tbh_prices',JSON.stringify(priceCache))}catch(_){}}
+function savePriceCache(){try{localStorage.setItem('tbh_prices',JSON.stringify(priceCache))}catch(_){}try{recordPrices()}catch(_){}}
 async function getGearPrice(key){const gh=gearHash(key);if(!gh)return null;const ck=gck(gh),c=priceCache[ck];if(c&&Date.now()-c.t<PRICE_TTL)return c;let resp=false;for(const hash of [gh.name+' ('+gh.grade+') A',gh.name+' ('+gh.grade+')']){const j=await fetchProxy('https://steamcommunity.com/market/priceoverview/?appid=3678970&currency='+CUR.steam+'&market_hash_name='+encodeURIComponent(hash));if(j){resp=true;if(j.success&&j.lowest_price){const e={price:j.lowest_price,hash:hash,t:Date.now()};priceCache[ck]=e;savePriceCache();return e;}}}if(resp){const e={price:null,t:Date.now()};priceCache[ck]=e;savePriceCache();return e;}return {price:null,fail:true};}
 const MKT_SVG='<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 5l1.1 6.8c.1.6.6 1 1.2 1h9c.6 0 1.1-.4 1.2-1L20 7H6.4l-.3-2H3V3h3.6c.5 0 .9.4 1 .9L7.6 5H5.2z"/></svg>';
 function mktHtml(p){return '<a class="mktl" href="'+steamLink(p.hash)+'" target="_blank" rel="noopener">'+MKT_SVG+p.price+' <span>Steam →</span></a>';}
@@ -808,7 +832,7 @@ function render(rec,meta){
  lastRec=rec;lastMeta=meta;
  $('foot').textContent=t('footer');$('lblGold').textContent=t('gold');$('lblPerH').textContent=t('per_hour');$('lblPow').textContent=t('dps');
  $('tDoNow').textContent=t('do_now');$('tSummary').textContent=t('summary');
- $('tFarm2').textContent=t('farming');$('tIdle2').textContent=t('idle_title');$('tRunes2').textContent=t('tree_title');$('tGear').textContent=t('g_title');$('tStages').textContent=t('f_stages');$('refreshBtn').title=t('refresh_save');var _shb=$('shareBtn');if(_shb)_shb.title=t('share');var _tr=$('tResearch');if(_tr)_tr.textContent=t('rs_title');var _tc=$('tCart');if(_tc)_tc.textContent=t('rs_cart');
+ $('tFarm2').textContent=t('farming');$('tIdle2').textContent=t('idle_title');$('tRunes2').textContent=t('tree_title');$('tGear').textContent=t('g_title');$('tStages').textContent=t('f_stages');$('refreshBtn').title=t('refresh_save');var _shb=$('shareBtn');if(_shb)_shb.title=t('share');var _lkb=$('linkBtn');if(_lkb)_lkb.title=t('sb_btn');var _tr=$('tResearch');if(_tr)_tr.textContent=t('rs_title');var _tc=$('tCart');if(_tc)_tc.textContent=t('rs_cart');
  tween($('gold'),meta.gold);$('ghr').textContent=meta.goldPerHour!=null?fmt(meta.goldPerHour):'…';
  $('ptime').innerHTML='<b>'+(meta.playTimeH!=null?meta.playTimeH+'h':'—')+'</b>';
  // warn when the player's game is newer than the bundled wiki data (stats may have changed)
@@ -819,7 +843,8 @@ function render(rec,meta){
  $('partyPow').textContent=fmtK(rec.meta.partyDPS);
  
  var _tl=$('tTimeline');if(_tl)_tl.textContent=t('tl_title');
- var _tt=[['tPets','pets_title'],['tProg','prog_title'],['tSynth','synth_title'],['tCartPlan','cart_title'],['tChests','chests_title'],['tSell','sell_title'],['tSellSlots','sell_slots_title'],['tItems','items_title']];for(const[id,k]of _tt){const e=$(id);if(e)e.textContent=t(k);}
+ try{renderNews();loadNews(false);}catch(e){}
+ var _tt=[['tAlerts','al_title'],['tPets','pets_title'],['tProg','prog_title'],['tSynth','synth_title'],['tCartPlan','cart_title'],['tChests','chests_title'],['tSell','sell_title'],['tSellSlots','sell_slots_title'],['tItems','items_title']];for(const[id,k]of _tt){const e=$(id);if(e)e.textContent=t(k);}
  if(curTab==='items')renderItems();if(curTab==='builds')renderBuilds();if(curTab==='records')renderRecords();
  syncNotifBtn();if(curTab==='chests')renderChests();if(curTab==='cube')renderCube();if(curTab==='sell')renderSell();
  renderTabs(rec);renderCoach(rec);renderOvHeroes(rec);renderDoNow(rec);renderSummary(rec,meta);renderTimeline(rec);renderFarm(rec);renderIdle(rec);renderPets(rec);renderGearProg(rec);renderSynth(rec);renderGoldCart(rec);renderRunes(rec);renderLab();
@@ -1322,7 +1347,7 @@ function renderChests(){
  <div class="chest-cd" id="chestCd-${k}">${run?'':'—'}</div>
  <button class="chest-btn ${run?'stop':''}" data-ck="${k}"${c.unlocked||run?'':' disabled'}>${run?t('chest_stop'):t('chest_start')}</button></div>`;}).join('');
  const dropRun=!!(chestState.drop&&chestState.drop>Date.now());
- const dropCard=`<div class="chestsec"><div class="chestsec-h">${t('chest_drop_title')}</div><div class="chestcard"><div class="chest-sub" style="margin-bottom:7px">${t('chest_drop_desc')}</div><div class="chest-sub" style="margin-bottom:11px;color:var(--dim)">${t('chest_drop_hint')}</div><div class="chestdrop"><button class="chest-btn ${dropRun?'stop':''}" id="chestDrop">${dropRun?t('chest_stop'):t('chest_remind')}</button><span class="dropwrap"><span class="chest-sub">${t('chest_next')}</span> <span class="chest-cd" id="chestDropCd">—</span></span></div></div></div>`;
+ const dropCard=`<div class="chestsec"><div class="chestsec-h">${t('chest_drop_title')}</div><div class="chestcard"><div class="chest-sub" style="margin-bottom:7px">${t('chest_drop_desc')}</div>${plan?`<div class="chest-sub" style="margin-bottom:7px;color:var(--ink)">${t('chest_drop_diff',t('diff_'+plan.difficulty),fmtMin(plan.drops.normal),fmtMin(plan.drops.boss))}</div>${plan.difficultyKnown?'':`<div class="chest-sub" style="margin-bottom:7px;color:var(--warn)">${t('chest_drop_unk')}</div>`}`:''}<div class="chest-sub" style="margin-bottom:11px;color:var(--dim)">${t('chest_drop_hint')}</div><div class="chestdrop"><button class="chest-btn ${dropRun?'stop':''}" id="chestDrop">${dropRun?t('chest_stop'):t('chest_remind')}</button><span class="dropwrap"><span class="chest-sub">${t('chest_next')}</span> <span class="chest-cd" id="chestDropCd">—</span></span></div></div></div>`;
  let farmCard='';
  if(plan&&plan.best){const b=plan.best,cal=lastRec&&lastRec.farm&&lastRec.farm.calSource,live=cal&&cal!=='model';
  const src=plan.source==='wishlist'?t('chest_farm_wishlist'):t('chest_farm_rec');
@@ -1379,7 +1404,8 @@ function itName(i){
 }
 function renderItems(){
  const el=$('itemsList'),bar=$('itemsBar');if(!el)return;
- if(demoMode||!PSD){bar.innerHTML='';$('itemsCount').textContent='';el.innerHTML=`<div class="note">${t('g_needsave')}</div>`;return;}
+ if(demoMode||!PSD){bar.innerHTML='';$('itemsCount').textContent='';if($('itemsUnknown'))$('itemsUnknown').innerHTML='';el.innerHTML=`<div class="note">${t('g_needsave')}</div>`;return;}
+ if($('itemsUnknown'))$('itemsUnknown').innerHTML=unknownNote();
  const all=ENG.inventory(PSD);
  // which grades/locations actually exist in this save (only show relevant chips)
  const haveGrades=new Set(all.map(i=>i.grade).filter(Boolean));
@@ -1596,11 +1622,12 @@ function renderStashWorth(){
  const priced=sellCandidates().filter(c=>c.priced&&c.usd>0);
  if(!priced.length){el.innerHTML='';return;}
  let total=0;for(const c of priced)total+=c.usd*c.qty;
+ recordWorth(total);
  const top=priced.slice().sort((a,b)=>b.usd*b.qty-a.usd*a.qty).slice(0,3);
  const chips=top.map(c=>`<a class="swchip" href="${sellListLink(c)}" target="_blank" rel="noopener"><img alt="" src="${itemIcon(c.key)}" onerror="this.style.display='none'"><span class="swn">${c.dname}</span> <b>${fmtMoney(c.usd*c.qty)}</b></a>`).join('');
- el.innerHTML=`<div class="swhead"><span class="swlbl">${t('stash_worth')}</span><span class="swval">${fmtMoney(total)}</span><span class="swsub">${t('sell_count',priced.length,sellCandidates().length)}</span></div>`+(chips?`<div class="swtop">${chips}</div>`:'');
+ el.innerHTML=`<div class="swhead"><span class="swlbl">${t('stash_worth')}</span><span class="swval">${fmtMoney(total)}</span><span class="swsub">${t('sell_count',priced.length,sellCandidates().length)}</span></div>`+(chips?`<div class="swtop">${chips}</div>`:'')+worthSpark();
 }
-function renderSell(){if($('sellIntro'))$('sellIntro').innerHTML=t('sell_intro')+`<br><span style="color:var(--dim)">${t('sell_estnote')}</span>`;renderSellSlots();renderSellBar();renderSellList();loadSellPrices();}
+function renderSell(){renderAlerts();if($('sellIntro'))$('sellIntro').innerHTML=t('sell_intro')+`<br><span style="color:var(--dim)">${t('sell_estnote')}</span>`;renderSellSlots();renderSellBar();renderSellList();loadSellPrices();}
 // the filter bar is rendered separately from the list so streaming price updates (which
 // re-render only the list + summary) never steal focus from the search box mid-type
 function renderSellBar(){
@@ -1655,7 +1682,7 @@ function renderSellList(){
  if(sum)sum.innerHTML=`<span class="sscount">${t('sell_count',list.length,cands.length)}</span><span class="ssval">${t('sell_estval')}: <b>${fmtMoney(val)}</b></span>${unp?`<span class="rsnp">${t('rs_missing',unp)}</span>`:''}`;
  if(!list.length){el.innerHTML=`<div class="note">${t('it_none')}</div>`;return;}
  el.innerHTML=list.map((c,idx)=>{
-  const priceCell=c.priced?`<a class="mktl" href="${sellListLink(c)}" target="_blank" rel="noopener">${MKT_SVG}${c.priceStr}</a>`:(c.unlisted?`<span class="rsnp">${t('sell_nolist')}</span>`:`<span class="rsnp">·</span>`);
+  const priceCell=c.priced?`<a class="mktl" href="${sellListLink(c)}" target="_blank" rel="noopener">${MKT_SVG}${c.priceStr}</a>${trendTag(c.ck)}`:(c.unlisted?`<span class="rsnp">${t('sell_nolist')}</span>`:`<span class="rsnp">·</span>`);
   const npc=c.npc?` · <span class="npcg" title="${t('sell_npc',fmt(c.npc))}">${fmtK(c.npc)}</span>`:'';
   const liq=c.priced?' '+sellLiqTag(c.liq):'';
   const isL=listed.has(sellSig(c));
@@ -1697,6 +1724,154 @@ setInterval(()=>{
  if(curTab==='sell')sellTick();
 },1000);
 
+
+const escH=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// ── Official Steam news + data-version check ──────────────────────────────────
+// Steam's news API sends no CORS header, so it goes through the same Jina fetcher as prices
+// (shared queue → shared 20 req/min budget). Cached 3 h; a failure retries after 10 min.
+const NEWS_URL='https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=3678970&count=10&maxlength=220&format=json';
+const NEWS_TTL=3*3600e3,NEWS_RETRY=10*60e3;
+let newsState=null,newsLoading=false,newsFailAt=0;try{newsState=JSON.parse(localStorage.getItem('tbh_news')||'null')}catch(e){}
+// "new" badges: items published after the newest one seen on a previous visit
+let newsSeenT=+(localStorage.getItem('tbh_news_seen')||0);
+async function loadNews(force){
+ if(newsLoading)return;
+ if(!force&&newsState&&newsState.items&&Date.now()-newsState.t<NEWS_TTL)return;
+ if(!force&&newsFailAt&&Date.now()-newsFailAt<NEWS_RETRY)return;
+ newsLoading=true;
+ try{
+  const j=await fetchJina(NEWS_URL),items=j&&j.appnews&&j.appnews.newsitems;
+  if(Array.isArray(items)){
+   newsState={t:Date.now(),items:items.filter(n=>!n.feedname||n.feedname==='steam_community_announcements').map(n=>({gid:String(n.gid||''),title:String(n.title||''),date:(+n.date||0)*1000,url:'https://store.steampowered.com/news/app/3678970/view/'+encodeURIComponent(String(n.gid||''))}))};
+   newsFailAt=0;try{localStorage.setItem('tbh_news',JSON.stringify(newsState))}catch(e){}
+  }else newsFailAt=Date.now();
+ }catch(e){newsFailAt=Date.now();}
+ newsLoading=false;renderNews();
+}
+function unknownNote(){
+ if(!PSD)return '';
+ const unk=ENG.unknownItems(PSD);if(!unk.length)return '';
+ const n=unk.reduce((a,u)=>a+u.count,0),dbVer=(DB.version||{}).save||'?';
+ const keys=unk.slice(0,10).map(u=>'#'+u.key+(u.count>1?' ×'+u.count:'')).join(' · ')+(unk.length>10?' …':'');
+ return `<div class="note integwarn">⚠ <b>${t('unk_title',n,escH(dbVer))}</b><br>${t('unk_desc')}<div class="unkkeys">${t('unk_keys',keys)}</div></div>`;
+}
+function renderNews(){
+ const el=$('newsPanel');if(!el)return;
+ const dbVer=(DB.version||{}).save;
+ let body='';
+ if(!newsState||!newsState.items)body=`<div class="note" style="margin-top:0">${t(newsFailAt?'news_fail':'news_loading')}</div>`;
+ else{
+  const items=newsState.items.slice().sort((a,b)=>b.date-a.date),lp=ENG.latestPatch(items),newest=items.length?items[0].date:0;
+  if(!newsSeenT&&newest){newsSeenT=newest;}
+  if(lp)body+=`<div class="newsver">${t('news_latest',escH(lp.version))}</div>`;
+  if(lp&&dbVer&&verCmp(lp.version,dbVer)>0)body+=`<div class="note integwarn" style="margin-top:0;margin-bottom:8px">⚠ ${t('news_newer',escH(lp.version),escH(dbVer))}</div>`;
+  const fmtD=ms=>{try{return new Date(ms).toLocaleDateString(intlLoc(),{day:'2-digit',month:'short',year:'numeric'})}catch(e){return new Date(ms).toISOString().slice(0,10)}};
+  body+=items.slice(0,5).map(n=>`<div class="newsrow"><span class="newsdate">${fmtD(n.date)}</span><a href="${escH(n.url)}" target="_blank" rel="noopener" title="${t('news_open')}">${escH(n.title)}</a>${newsSeenT&&n.date>newsSeenT?`<span class="newsnew">${t('news_new')}</span>`:''}</div>`).join('');
+  if(newest)try{localStorage.setItem('tbh_news_seen',String(newest))}catch(e){}
+ }
+ el.innerHTML=`<div class="ptitle" style="--c:var(--violet)">${t('news_title')}</div>${body}${unknownNote()}`;
+}
+
+// ── chest drop helper ──
+const fmtMin=s=>{const m=s/60;return (Number.isInteger(m)?m:m.toFixed(1))+' min';};
+
+// ── Price history: every priced lookup is kept (per currency) for 30 days ──────
+let priceHist={};try{priceHist=JSON.parse(localStorage.getItem('tbh_pricehist')||'{}')}catch(e){}
+function recordPrices(){
+ let changed=false;
+ for(const ck in priceCache){const e=priceCache[ck];if(!e||!e.price||!e.t)continue;const n=priceNum(e.price);if(!(n>0))continue;
+  const before=priceHist[ck]||[],after=ENG.pushPricePoint(before,e.t,n);
+  if(after.length!==before.length||after[after.length-1]!==before[before.length-1]){priceHist[ck]=after;changed=true;}}
+ if(!changed)return;
+ const cut=Date.now()-30*86400e3;for(const k in priceHist){const s=priceHist[k];if(!s||!s.length||s[s.length-1][0]<cut)delete priceHist[k];}
+ try{localStorage.setItem('tbh_pricehist',JSON.stringify(priceHist))}catch(e){}
+}
+function trendTag(ck){
+ const tr=ENG.priceTrend(priceHist[ck],Date.now());if(!tr||Math.abs(tr.pct)<0.5)return '';
+ const up=tr.pct>0,days=Math.max(1,Math.round(tr.spanMs/86400e3));
+ return `<span class="ptrend ${up?'up':'dn'}" title="${escH(t('ph_trend',fmtMoney(tr.from),fmtMoney(tr.to),days))}">${up?'▲':'▼'}${Math.abs(tr.pct).toFixed(0)}%</span>`;
+}
+// stash value: one point per 6 h (the latest value inside a window replaces the previous one)
+let worthHist={};try{worthHist=JSON.parse(localStorage.getItem('tbh_worthhist')||'{}')}catch(e){}
+function recordWorth(total){
+ if(!(total>0))return;const k=CUR.iso||String(CUR.steam),s=worthHist[k]=worthHist[k]||[],now=Date.now(),last=s[s.length-1];
+ if(last&&now-last[0]<6*3600e3){last[1]=total;}else{s.push([now,total]);if(s.length>60)s.splice(0,s.length-60);}
+ try{localStorage.setItem('tbh_worthhist',JSON.stringify(worthHist))}catch(e){}
+}
+function worthSpark(){
+ const s=(worthHist[CUR.iso||String(CUR.steam)]||[]).filter(p=>p[0]>=Date.now()-30*86400e3);if(s.length<2)return '';
+ const W=140,H=26,t0=s[0][0],t1=s[s.length-1][0],vs=s.map(p=>p[1]),lo=Math.min(...vs),hi=Math.max(...vs);
+ const pts=s.map(p=>[(t1>t0?(p[0]-t0)/(t1-t0):1)*W,H-(hi>lo?(p[1]-lo)/(hi-lo):.5)*H].map(v=>v.toFixed(1)).join(',')).join(' ');
+ const up=vs[vs.length-1]>=vs[0],days=Math.max(1,Math.round((t1-t0)/86400e3));
+ return `<div class="swspark"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${up?'var(--good)':'var(--bad)'}" stroke-width="1.6" stroke-linejoin="round"/></svg><span>${t('sw_hist',days)} · ${fmtMoney(vs[0])} → ${fmtMoney(vs[vs.length-1])}</span></div>`;
+}
+
+// ── Price alerts on starred (★) tradable gear ──────────────────────────────────
+const ALERT_EVERY=30*60e3;
+let alerts={},alertHits={},alertBusy=false;
+try{alerts=JSON.parse(localStorage.getItem('tbh_alerts')||'{}')}catch(e){}
+try{alertHits=JSON.parse(localStorage.getItem('tbh_alerthits')||'{}')}catch(e){}
+const saveAlerts=()=>{try{localStorage.setItem('tbh_alerts',JSON.stringify(alerts));localStorage.setItem('tbh_alerthits',JSON.stringify(alertHits));}catch(e){}};
+function alertItems(){return [...favGear].map(k=>({key:k,gh:gearHash(k)})).filter(x=>x.gh);}
+function alertHit(x){const p=priceCache[gck(x.gh)],n=p&&p.price?priceNum(p.price):0,tg=+alerts[x.key]||0;return tg>0&&n>0&&n<=tg?p:null;}
+function renderAlerts(){
+ const el=$('alertList');if(!el)return;
+ if($('alertIntro'))$('alertIntro').innerHTML=t('al_intro');
+ const list=alertItems();
+ if(!list.length){el.innerHTML=`<div class="note">${t('al_empty')}</div>`;return;}
+ const rows=list.map(x=>{const ck=gck(x.gh),p=priceCache[ck],hit=alertHit(x);
+  const now=p&&p.price?`${escH(p.price)}${trendTag(ck)}`:(p&&p.t?`<span class="rsnp">${t('mkt_nolist')}</span>`:'·');
+  return `<div class="alrow"><img alt="" src="${itemIcon(x.key)}" onerror="this.style.visibility='hidden'"><div class="alnm">${escH(x.gh.name)}<span class="sg">${escH(x.gh.grade)}</span>${hit?` · <span class="alhit">${t('al_hitlbl')}</span>`:''}</div><div class="alnow">${t('al_now')}: ${now}</div><label class="alin">${t('al_target')} <input type="number" min="0" step="any" inputmode="decimal" data-al="${x.key}" value="${alerts[x.key]>0?alerts[x.key]:''}" placeholder="${escH(CUR.iso||'')}"></label></div>`;}).join('');
+ el.innerHTML=`<div class="albar"><button class="chest-btn" id="alertCheck">${alertBusy?t('al_checking'):t('al_check')}</button></div>${rows}`;
+ el.querySelectorAll('[data-al]').forEach(inp=>inp.onchange=()=>{const k=+inp.dataset.al,v=parseFloat(String(inp.value).replace(',','.'));if(v>0)alerts[k]=v;else delete alerts[k];delete alertHits[k];saveAlerts();renderAlerts();});
+ const b=$('alertCheck');if(b)b.onclick=()=>checkAlerts(true);
+}
+async function checkAlerts(force){
+ if(alertBusy)return;const list=alertItems().filter(x=>+alerts[x.key]>0);if(!list.length)return;
+ alertBusy=true;if(curTab==='sell')renderAlerts();
+ for(const x of list){
+  const ck=gck(x.gh),c=priceCache[ck],age=c?Date.now()-c.t:Infinity;
+  // a forced check refetches anything older than 5 min; the background one, anything older than 30 min
+  if(age>(force?5*60e3:ALERT_EVERY)){if(c)delete priceCache[ck];try{await getGearPrice(x.key)}catch(e){}}
+  const hit=alertHit(x);
+  if(hit&&alertHits[x.key]!==hit.price){alertHits[x.key]=hit.price;saveAlerts();
+   const msg=t('al_hit',x.gh.name+' ('+x.gh.grade+')',hit.price,fmtMoney(+alerts[x.key]));
+   if(document.hidden)notify(' '+msg);else showToast(' '+escH(msg));}
+ }
+ alertBusy=false;if(curTab==='sell')renderAlerts();
+}
+
+// ── Shareable build link (#b=<base64url JSON>) — classes, levels, gear template keys ──
+const b64uEnc=str=>btoa(unescape(encodeURIComponent(str))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+function b64uDec(s){s=String(s).replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return decodeURIComponent(escape(atob(s)));}
+async function copyBuildLink(){
+ if(!lastRec){showToast(t('g_needsave'));return;}
+ const snap=ENG.buildSnapshot(PSD,lastRec,lastMeta||{});
+ const url=location.origin+location.pathname+'#b='+b64uEnc(JSON.stringify(snap));
+ try{await navigator.clipboard.writeText(url);showToast(' '+t('sb_copied'));}
+ catch(e){showToast(t('sb_copyfail')+`<input class="sbcopy" readonly value="${escH(url)}" onclick="this.select()">`);}
+}
+function sbGearChip(k){
+ const base=DB.items[String(k)]?k:Math.floor(k/1000),it=DB.items[String(base)],gn=(window.TBH_GEARNAMES||{})[base]||('#'+k),g=it&&it.grade;
+ return `<span class="sbg" style="--gc:${(g&&GRADE_COL[g])||'var(--line2)'}" title="${escH(gn)}${g?' · '+titlecase(g):''}${it&&it.lvl?' · Lv'+it.lvl:''}"><img alt="" src="${it?itemIcon(base):''}" onerror="this.style.visibility='hidden'"></span>`;
+}
+function closeSharedBuild(){const o=document.querySelector('.sbov');if(o)o.remove();if(/^#b=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);}
+function openSharedBuild(code){
+ document.querySelectorAll('.sbov').forEach(o=>o.remove());
+ let snap=null;try{snap=JSON.parse(b64uDec(code));}catch(e){}
+ const ov=document.createElement('div');ov.className='sbov';ov.onclick=e=>{if(e.target===ov)closeSharedBuild();};
+ let inner;
+ if(!ENG.validSnapshot(snap))inner=`<div class="note" style="margin-top:0">${t('sb_bad')}</div>`;
+ else{
+  const anyGear=snap.h.some(h=>h[2].some(k=>k>0));
+  inner=`<div class="note" style="margin-top:0">${t('sb_from',escH(snap.gv||'—'),snap.st?escH(stageLabel(snap.st)):'—')}</div>`+snap.h.map(h=>{
+   const hk=h[0],cls=(DB.heroes[String(hk)]||{}).cls,c=CVAR[cls]||'#9db4ff';
+   return `<div class="sbhero" style="--c:${c}"><img class="sbsprite" alt="" src="${heroIcon(hk)}" onerror="this.style.visibility='hidden'"><div><div class="rname">${escH(heroName(hk))}</div><div class="rcls">${cls&&titlecase(cls)!==heroName(hk)?escH(titlecase(cls))+' · ':''}${t('sb_lvl',+h[1]||0)} · ${t('dps')} ${fmtK(+h[3]||0)} · EHP ${fmtK(+h[4]||0)}</div><div class="sbgear">${h[2].filter(k=>k>0).map(sbGearChip).join('')}</div></div></div>`;}).join('')+(anyGear?'':`<div class="note">${t('sb_nogear')}</div>`);
+ }
+ ov.innerHTML=`<div class="sbbox" role="dialog" aria-modal="true"><div class="ptitle" style="--c:var(--gold)">${t('sb_title')}</div>${inner}<div style="text-align:right;margin-top:12px"><button class="chest-btn" id="sbClose">${t('sb_close')}</button></div></div>`;
+ document.body.appendChild(ov);$('sbClose').onclick=closeSharedBuild;
+ document.addEventListener('keydown',function k(e){if(e.key==='Escape'){closeSharedBuild();document.removeEventListener('keydown',k);}});
+}
 function showToast(html){const el=$('toast');if(!el)return;el.innerHTML=html;el.classList.add('show');if(toastTimer)clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),4200);}
 function refreshToast(){let tm='—';try{tm=new Date(lastFileTime).toLocaleTimeString(LOC,{hour:'2-digit',minute:'2-digit',second:'2-digit'});}catch(e){}showToast(`<b>${t('refreshed')}</b> · ${t('refresh_savedat',tm)}<div class="t2">${t('refresh_nosync')}</div>`);}
 function setLive(on){$('dot').classList.toggle('on',on);$('connTxt').textContent=on?t('live'):t('reconnecting');}
@@ -1731,6 +1906,10 @@ function openGate(mode){$('gate').classList.remove('hide');$('stage').classList.
 function showDemo(){const d=window.TBH_DEMO;if(!d)return;demoMode=true;PSD=null;$('refreshBtn').classList.remove('on');$('gate').classList.add('hide');$('stage').classList.remove('locked');$('connTxt').textContent=t('demo_mode');render(d.rec,{gold:d.meta.gold,goldPerHour:d.meta.goldPerHour,playTimeH:d.meta.playTimeH,version:d.meta.version});}
 $('demoBtn').onclick=showDemo;
 $('notifBtn').onclick=toggleNotif;syncNotifBtn();
+$('linkBtn').onclick=copyBuildLink;
+if(/^#b=/.test(location.hash))setTimeout(()=>openSharedBuild(location.hash.slice(3)),200);
+window.addEventListener('hashchange',()=>{if(/^#b=/.test(location.hash))openSharedBuild(location.hash.slice(3));});
+setTimeout(()=>checkAlerts(false),20000);setInterval(()=>checkAlerts(false),ALERT_EVERY);
 function applyTheme(){const light=localStorage.getItem('tbh_theme')==='light';document.body.classList.toggle('light',light);const m=document.querySelector('meta[name=theme-color]');if(m)m.content=light?'#eef1f7':'#0c0f18';const b=$('themeBtn');if(b){b.title=t('theme_btn');b.classList.toggle('on',light);}}
 $('themeBtn').onclick=()=>{localStorage.setItem('tbh_theme',document.body.classList.contains('light')?'dark':'light');applyTheme();};
 applyTheme();

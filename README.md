@@ -42,7 +42,10 @@ nothing ever leaves your machine.
 | **Gear comparator** | For any slot, the DPS / EHP delta of every item: the ones in your bag and the ones you don't have yet (capped to gear you can realistically farm), with live Steam Market prices, listing links, and **where each item drops**. ★ an item and the Farm tab gains a wishlist view that ranks stages by where your favorites actually drop. |
 | **Shop / build planner** | Pick the effects you want (Decorations, Engravings, Inscriptions), see which materials grant them, and build a cart with live Steam Market prices — then open every listing with one click. |
 | **Sell advisor** | With the market limited to 4 listing slots on an 8 h relist interval, it ranks your tradeable gear and materials by estimated value *per slot* (Steam price × how fast that grade tends to sell), compares each against its NPC gold value, and tracks the four slots with an 8 h countdown and a background "slot free" notification. Liquidity is a labeled estimate by grade, not live Steam volume. |
-| **Chest timers** | Auto-open countdowns for normal / stage-boss / act-boss chests, pre-filled with *your* real cooldowns (base minus your reduction runes) and capacity, read straight from the save. Repeating timer with a synthesized audio alert and a background notification each cycle. |
+| **Chest timers** | Auto-open countdowns for normal / stage-boss / act-boss chests, pre-filled with *your* real cooldowns (base minus your reduction runes) and capacity, read straight from the save. Repeating timer with a synthesized audio alert and a background notification each cycle. Field-drop cooldowns follow the official patch notes for the difficulty you're farming. |
+| **Game news** | The latest official Steam announcements on the Overview, with the newest patch version and a warning when the game is ahead of the bundled data. Items in your save that the data doesn't know yet are listed instead of silently showing as `#key`. |
+| **Price history & alerts** | Every Steam price the app looks up is kept for 30 days, so the Sell list shows a ▲/▼ trend and the stash value gets a sparkline. Star gear and set a target price to get a notification when the cheapest listing drops to it. |
+| **Share a build** | Copy a link that opens a read-only card of your party (classes, levels, DPS/EHP, equipped gear). It holds no save data. |
 | **Notifications** | Opt-in browser notifications while the tab sits in the background: a hero levels up, a planned purchase becomes affordable, a market listing slot frees up, or your offline rewards hit the 8 h cap. |
 | **Install & themes** | Installable as an app (PWA) with offline-cached sprites; dark and light themes. |
 | **16 languages** | UI and game content localized; the stat model is calibrated against the in-game Status panel. |
@@ -73,21 +76,22 @@ Then:
 
 Everything lives on one page: an **Overview** (party roster and what-to-do-now), the **Farm** optimizer,
 your **Records** (clear-time PBs), the **Runes** tree, a **Gear** comparator, the **Shop** build planner,
-and a **Sell** advisor.
+and a **Sell** advisor with price alerts.
 
 ## How it works
 
 The save (encrypted ES3 / AES-CBC) is decrypted with Web Crypto, and the game data the app needs is bundled
 into `engine/gamedata.js`. On browsers with the File System Access API (Chrome/Edge) it watches the save
 live; on other browsers it falls back to a standard file picker. There is no backend and no build step;
-the only things fetched from the network are web fonts and the optional Steam Market prices — your save
-data is never part of any request.
+the only things fetched from the network are web fonts, the optional Steam Market prices and the official
+Steam news (both through the keyless [Jina Reader](https://jina.ai/reader/), since Steam sends no CORS headers)
+— your save data is never part of any request.
 
 One engine drives both surfaces: `engine/engine.js` (UMD, runs in the browser and in Node) computes
 effective DPS/EHP, leveling, the calibrated farm optimizer, idle, the rune tree and planners, and the
 gear and enchant deltas. Every tab calls the same `recommend()`. The stat model uses the exact formulas
 recovered from the game binary (via the community wiki) and was checked against the in-game Status panel,
-and an 83-assertion test suite validates it against a real save on every push.
+and a 138-assertion test suite validates it against a real save on every push.
 
 ```
 index.html            landing page
@@ -102,7 +106,7 @@ data/                 trimmed stage and rune tables
 There is deliberately no toolchain: edit a file, refresh the browser.
 
 ```bash
-node engine/test.cjs    # run the engine test suite (83 assertions vs a real save)
+node engine/test.cjs    # run the engine test suite (138 assertions vs a real save)
 ```
 
 CI runs the same suite on every push. Issues and PRs are welcome — and if the

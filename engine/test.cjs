@@ -182,17 +182,75 @@ ok(ch.normal.capacity >= 0 && Number.isFinite(ch.normal.capacity), 'chest capaci
 
 console.log('\n-- chest planner --');
 const cp = E.chestPlan(psd, { farm: r.farm, favKeys: [] });
-ok(cp.dropCooldown === 300, 'shared field-drop cooldown is ~5 min (300s)');
+ok(cp.dropCooldown === 300 && cp.difficulty === 'NORMAL', 'Normal-difficulty normal-chest drop cooldown is 5 min (300s)');
+ok(cp.types.find(t => t.kind === 'boss').dropCooldown === 480, 'Normal-difficulty stage-boss drop cooldown is 8 min (480s)');
 ok(cp.types.length === 3, 'chestPlan returns the three chest types');
 const cpN = cp.types.find(t => t.kind === 'normal'), cpB = cp.types.find(t => t.kind === 'boss'), cpA = cp.types.find(t => t.kind === 'act');
 ok(cpN.fillSec === null, 'an auto-opened type faster than the drop cadence never fills (fillSec null)');
-ok(cpB.slowOpen === true, 'boss auto-open (600s) is slower than the 300s drop cadence -> flagged slowOpen');
+ok(cpB.slowOpen === true, 'boss auto-open (600s) is slower than its 480s drop cadence -> flagged slowOpen');
 ok(!cpA.unlocked && cpA.fillSec === cpA.capacity * cp.dropCooldown, 'a locked (no auto-open) type fills at capacity x drop cadence');
 ok(cp.best && cp.source === 'recommend', 'with no wishlist the best chest stage falls back to the farm recommend');
 ok(cp.best.clearsPerWindow === cp.dropCooldown / cp.best.clearTime, 'clears-per-window = drop cooldown / real clear time');
 const favKey = inv.find(i => i.key && i.grade) ? inv.find(i => i.key && i.grade).key : null;
 const cpFav = E.chestPlan(psd, { farm: r.farm, favKeys: favKey ? [favKey] : [] });
 ok(!favKey || (cpFav.source === 'wishlist' && cpFav.best.favCount >= 1), 'a starred gear key routes the best chest stage to the wishlist farm');
+
+console.log('\n-- chest drops by difficulty (patch 1.02.03) --');
+ok(E.difficultyOf(1301) === 'NORMAL' && E.difficultyOf(2101) === 'NIGHTMARE' && E.difficultyOf(3101) === 'HELL' && E.difficultyOf(4127) === 'TORMENT', 'difficulty is read from the stage key thousands digit');
+ok(E.difficultyOf(9101) === null && E.difficultyOf(undefined) === null, 'unknown stage keys give no difficulty');
+const psdNM = Object.assign({}, psd, { commonSaveData: Object.assign({}, psd.commonSaveData, { currentStageKey: 2101 }) });
+const cpNM = E.chestPlan(psdNM, { farm: r.farm, favKeys: [] });
+ok(cpNM.difficulty === 'NIGHTMARE' && cpNM.dropCooldown === 240, 'Nightmare normal chests drop every 4 min (240s)');
+ok(cpNM.types.find(t => t.kind === 'boss').dropCooldown === 360, 'Nightmare stage-boss chests drop every 6 min (360s)');
+const psdH = Object.assign({}, psd, { commonSaveData: Object.assign({}, psd.commonSaveData, { currentStageKey: 3105 }) });
+ok(E.chestPlan(psdH, {}).types.find(t => t.kind === 'boss').dropCooldown === 420, 'Hell stage-boss chests drop every 7 min (420s)');
+const psdX = Object.assign({}, psd, { commonSaveData: Object.assign({}, psd.commonSaveData, { currentStageKey: 9101, maxCompletedStage: 9101 }) });
+const cpX = E.chestPlan(psdX, {});
+ok(!cpX.difficultyKnown && cpX.dropCooldown === 300, 'an unknown area falls back to the Normal values and says so');
+
+console.log('\n-- items newer than the bundled data --');
+ok(E.unknownItems(psd).length === 0, 'the fixture save has no unknown items');
+const psdU = Object.assign({}, psd, { itemSaveDatas: psd.itemSaveDatas.concat([{ ItemKey: 999991, UniqueId: 1 }, { ItemKey: 999991, UniqueId: 2 }, { ItemKey: 888881, UniqueId: 3 }]) });
+const unk = E.unknownItems(psdU);
+ok(unk.length === 2 && unk[0].key === 999991 && unk[0].count === 2, 'unknown keys are grouped and counted, most frequent first');
+const psd900 = Object.assign({}, psd, { itemSaveDatas: [{ ItemKey: 300001900, UniqueId: 9 }] });
+ok(E.unknownItems(psd900).length === 0, 'a 9-digit "...900" variant of a known template is not reported as unknown');
+
+console.log('\n-- official news / patch version --');
+ok(E.versionInTitle('Multiplayer (Guilds, Plaza & Camp) Update [Ver 1.4.0]') === '1.4.0', 'reads "[Ver 1.4.0]"');
+ok(E.versionInTitle('Hotfix Update - ver 1.00.24') === '1.00.24', 'reads "ver 1.00.24"');
+ok(E.versionInTitle('Emergency Update Due to Steam Server Outage (Ver. 1.00.05)') === '1.00.05', 'reads "(Ver. 1.00.05)"');
+ok(E.versionInTitle('[1.01.05] Bug Fixes') === '1.01.05', 'reads "[1.01.05]"');
+ok(E.versionInTitle('December Update Preview') === null, 'a title without a version gives null');
+const lp = E.latestPatch([{ title: 'December Update Preview', date: 3 }, { title: 'Hotfix Update [Ver 1.3.2]', date: 1 }, { title: 'Multiplayer Update [Ver 1.4.0]', date: 2 }, { title: 'Content Update Ver 1.02.00 - Plaguelands', date: 0 }]);
+ok(lp && lp.version === '1.4.0', 'latestPatch picks the highest version (1.4.0 > 1.3.2 > 1.02.00)');
+ok(E.latestPatch([]) === null, 'no versioned news gives null');
+
+console.log('\n-- price history --');
+let ser = E.pushPricePoint([], 1000, 0.05);
+ser = E.pushPricePoint(ser, 2000, 0.05);
+ok(ser.length === 1, 'an unchanged price inside the gap is not stored again');
+ser = E.pushPricePoint(ser, 3000, 0.06);
+ok(ser.length === 2 && ser[1][1] === 0.06, 'a changed price is stored');
+ser = E.pushPricePoint(ser, 2500, 0.07);
+ok(ser.length === 2, 'an out-of-order point is ignored');
+let big = []; for (let i = 1; i <= 50; i++) big = E.pushPricePoint(big, i * 4000e3, i);
+ok(big.length === 40 && big[0][1] === 11, 'the series keeps only the newest 40 points');
+const day = 86400e3, tr = E.priceTrend([[0, 1.0], [2 * day, 1.5], [3 * day, 1.25]], 3 * day);
+ok(tr && Math.abs(tr.pct - 25) < 1e-9, 'trend compares the latest price with the oldest in the window (+25%)');
+ok(E.priceTrend([[0, 1], [3600e3, 2]], 3600e3) === null, 'no trend from points less than 6 h apart');
+
+console.log('\n-- shareable build snapshot --');
+const bsnap = E.buildSnapshot(psd, r, { version: '1.00.09' });
+ok(E.validSnapshot(bsnap), 'the snapshot passes validation');
+ok(bsnap.h.length === r.heroes.length && bsnap.h.every(h => h[2].length === 10), 'one entry per hero with all 10 equipment slots');
+ok(bsnap.h.some(h => h[2].some(k => k > 0)), 'equipped slots carry item template keys');
+ok(!JSON.stringify(bsnap).includes(String(psd.itemSaveDatas[0].UniqueId)), 'no unique item ids leak into the snapshot');
+ok(E.validSnapshot(JSON.parse(JSON.stringify(bsnap))), 'the snapshot survives a JSON round trip');
+ok(!E.validSnapshot({ v: 1, h: [['x']] }) && !E.validSnapshot(null), 'malformed snapshots are rejected');
+ok(!E.validSnapshot({ v: 1, gv: '<b>', st: 'x', h: [] }) && !E.validSnapshot({ v: 1, h: [[101, '9', [1]]] }), 'non-numeric stage or level values are rejected');
+const dsnap = E.buildSnapshot(null, r, {});
+ok(E.validSnapshot(dsnap) && dsnap.h.some(h => h[2].some(k => k > 0)), 'without a save, gear comes from the recommendation (demo-safe)');
 
 console.log('\n-- power delta (gear) --');
 const rangerSave = psd.heroSaveDatas.find(h => h.heroKey === 201);
