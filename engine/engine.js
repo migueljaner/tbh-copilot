@@ -99,6 +99,8 @@
  }
  // slotted relics and reliquaries apply to every party member (1.3.0 notes)
  for (const [st, mt, v] of relicStatLines(psd, ism)) add(st, mt, v);
+ // corrections from the player's own status screen (see statusCheck)
+ for (const [st, mt, v] of ((psd.__cal || {})[heroSave.heroKey] || [])) add(st, mt, v);
  return c;
  }
 
@@ -1215,6 +1217,63 @@
  totals: { money: sum('sell', r => r.net * r.qty), gold: Math.round(sum('alchemy', r => r.gold * r.qty)), synths: synths.reduce((a, x) => a + x.times, 0) } };
  }
 
+ // ── Calibration against the in-game status screen ───────────────────────────
+ // The player types what the game shows; each figure is converted to the stored unit and compared
+ // with the model. unit = stored units per displayed one; speeds may be shown raw or per second.
+ const STATUS_FIELDS = { AttackDamage: [1], AttackSpeed: [1, 100], CriticalChance: [10], CriticalDamage: [10], CastSpeed: [1, 100], CooldownReduction: [10],
+ MaxHp: [1], Armor: [1], DodgeChance: [10], BlockChance: [10], DamageReduction: [10] };
+ const CAL_OK = 0.01, CAL_MAX = 3; // within 1% = same (the screen rounds); beyond x3 = more likely a typo
+ // "7,980" / "7.980" / "377,9" / "8.0k": a separator can mean thousands or decimals, so return every reading
+ function readNumber(text) {
+ const m = String(text == null ? '' : text).trim().replace(/[\s\u00a0%+]/g, '').match(/^(\d[\d.,]*)([kKmM]?)$/); if (!m) return [];
+ const mul = m[2] ? (/k/i.test(m[2]) ? 1e3 : 1e6) : 1, raw = m[1], seps = raw.match(/[.,]/g) || [], out = new Set();
+ if (!seps.length) out.add(+raw);
+ else {
+ const last = Math.max(raw.lastIndexOf('.'), raw.lastIndexOf(',')), digits = raw.slice(last + 1).length;
+ if (seps.length === 1 || seps[seps.length - 1] !== seps[0]) out.add(+(raw.slice(0, last).replace(/[.,]/g, '') + '.' + raw.slice(last + 1)));
+ if (digits === 3 && (seps.length === 1 || seps.every(c => c === seps[0]))) out.add(+raw.replace(/[.,]/g, ''));
+ }
+ return [...out].filter(Number.isFinite).map(n => n * mul);
+ }
+ // a short fingerprint of everything that feeds a hero's stats, to tell when typed figures are stale
+ function buildSignature(psd, heroKey) {
+ const h = heroSaveMap(psd)[heroKey]; if (!h) return null;
+ const ism = itemSaveMap(psd), it = u => { const i = ism[u]; return i ? [i.ItemKey, (i.EnchantData || []).map(e => e ? [e.StatModKey, e.Tier, e.Value] : 0)] : 0; };
+ const txt = JSON.stringify([h.HeroLevel, (h.equippedItemIds || []).map(it), (psd.attributeSaveDatas || []).filter(a => a.Level > 0 && (DB.attributes[a.Key] || {}).hero === heroKey).map(a => [a.Key, a.Level]), relicStatLines(psd, ism), Object.keys(RUNE_MAP).map(k => runeContrib(psd)[k] || 0)]);
+ let x = 5381; for (let i = 0; i < txt.length; i++) x = ((x * 33) ^ txt.charCodeAt(i)) >>> 0; return x.toString(36);
+ }
+ // typed = { heroKey: { sig, v: { Stat: "text", BasicDps: "text" } } } → per hero: rows to show, and
+ // `lines` to put in psd.__cal so every calculation uses the corrected stats.
+ function statusCheck(psd, typed) {
+ const clean = Object.assign({}, psd, { __cal: null }), hsm = heroSaveMap(clean), out = {};
+ for (const hk of party(clean)) {
+ if (!hsm[hk]) continue;
+ const base = heroStats(hsm[hk], clean), t = (typed || {})[hk] || {}, v = t.v || {}, rows = [], lines = [];
+ const pick = (cands, model) => cands.slice().sort((a, b) => model > 0 ? Math.abs(Math.log((a || 1e-9) / model)) - Math.abs(Math.log((b || 1e-9) / model)) : a - b)[0];
+ for (const st in STATUS_FIELDS) {
+ const model = base.stats[st] || 0, nums = readNumber(v[st]), typedIt = String(v[st] == null ? '' : v[st]).trim() !== '';
+ const row = { st, model, shown: null, state: typedIt ? 'unreadable' : 'empty', ratio: null };
+ if (nums.length) {
+ row.shown = pick(nums.flatMap(n => STATUS_FIELDS[st].map(u => n * u)), model);
+ if (!model) { row.state = row.shown > 0 ? 'missing' : 'ok'; if (row.shown > 0) lines.push([st, 'FLAT', row.shown]); }
+ else {
+ row.ratio = row.shown / model; const off = Math.abs(row.ratio - 1);
+ row.state = off <= CAL_OK ? 'ok' : row.ratio > CAL_MAX || row.ratio < 1 / CAL_MAX ? 'check' : 'off';
+ if (row.state === 'off') lines.push([st, 'MULTIPLICATIVE', (row.ratio - 1) * PARAMS.PERCENT_DIVISOR]);
+ }
+ }
+ rows.push(row);
+ }
+ // the game's "Basic Attack DPS": report which of our formulas it agrees with; never applied
+ const fixed = heroStats(hsm[hk], Object.assign({}, psd, { __cal: { [hk]: lines } })), s = fixed.stats, el = autoElementOf(hk), mult = dmgMult(s, deliveryOf(hk), el), hit = avgHit(s) * atkPerSec(s);
+ const forms = { plain: hit, bonuses: hit * mult, attack: hit * PARAMS.BASIC_ATTACK_MULT, full: hit * PARAMS.BASIC_ATTACK_MULT * mult }, dn = readNumber(v.BasicDps);
+ let dps = null;
+ if (dn.length) { const best = dn.flatMap(n => Object.keys(forms).map(f => ({ f, shown: n, ratio: n / forms[f] }))).sort((a, b) => Math.abs(Math.log(a.ratio)) - Math.abs(Math.log(b.ratio)))[0]; dps = Object.assign(best, { model: forms[best.f], full: forms.full, match: Math.abs(best.ratio - 1) <= 0.03 }); }
+ out[hk] = { heroKey: hk, cls: base.cls, rows, lines, dps, dpsForms: forms, stale: !!(t.sig && rows.some(x => x.state !== 'empty') && t.sig !== buildSignature(clean, hk)) };
+ }
+ return out;
+ }
+
  // ── Progress history ───────────────────────────────────────────────────────
  // A few numbers per save, dated by the save itself, so loading an old backup fills in its own
  // day. MODEL marks how DPS/EHP were computed: points from another model aren't comparable.
@@ -1353,7 +1412,7 @@
 
  const API = { DB, PARAMS, parseSave, recommend, heroStats, powerDelta, runePlan, runeTreeStatus, gearAdvisor,
  bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, enchantAdvisor, apAdvisor,
- xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, cubePlan, synthRecipe, spareItems, steamNet, disposalPlan, progressSnapshot, mergeSnapshot, MODEL, plagueFarm, chestRates, forecast,
+ xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, cubePlan, synthRecipe, spareItems, statusCheck, readNumber, buildSignature, STATUS_FIELDS, steamNet, disposalPlan, progressSnapshot, mergeSnapshot, MODEL, plagueFarm, chestRates, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
  runeContrib, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,

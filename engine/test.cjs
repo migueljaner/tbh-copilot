@@ -416,6 +416,29 @@ ok(hist.length === 2 && hist[0].gold === 0, 'an old backup lands on its own day,
 let long = []; for (let q = 0; q < 12; q++) long = E.mergeSnapshot(long, pt(D0 + q * 86400e3, q), 10);
 ok(long.length === 10 && long[0].gold === 2, 'the history keeps the newest days only');
 
+console.log('\n-- status-screen calibration --');
+const rn = x => E.readNumber(x).sort((a, b) => a - b).join('|');
+ok(rn('7980') === '7980' && rn('37,8%') === '37.8' && rn('37.8 %') === '37.8' && rn('8.0k') === '8000' && rn('1,234,567') === '1234567' && rn('1.234,5') === '1234.5', 'numbers are read in either locale, with % and k');
+ok(rn('7,980') === '7.98|7980' && rn('abc') === '' && rn('') === '', 'an ambiguous separator keeps both readings; text gives none');
+const m201 = E.statusCheck(psd, {})[201], mv = st => m201.rows.find(x => x.st === st).model;
+const typed = v => ({ 201: { sig: E.buildSignature(psd, 201), v } }), chk = v => E.statusCheck(psd, typed(v))[201], rowOf = (c, st) => c.rows.find(x => x.st === st);
+ok(m201.rows.every(x => x.state === 'empty') && m201.lines.length === 0, 'nothing typed, nothing changes');
+const same = chk({ AttackDamage: mv('AttackDamage').toFixed(0), CriticalChance: (mv('CriticalChance') / 10).toFixed(1) + '%', AttackSpeed: (mv('AttackSpeed') / 100).toFixed(2) });
+ok(['AttackDamage', 'CriticalChance', 'AttackSpeed'].every(st => rowOf(same, st).state === 'ok') && same.lines.length === 0, 'figures that match (rounded, %, per second) need no correction');
+const more = chk({ MaxHp: String(mv('MaxHp') * 1.2) });
+const calPsd = Object.assign({}, psd, { __cal: { 201: more.lines } });
+ok(rowOf(more, 'MaxHp').state === 'off' && near(heroBy(calPsd, 201).stats.MaxHp, mv('MaxHp') * 1.2) && near(heroBy(calPsd, 201).ehp, base201.ehp * 1.2), 'a 20% gap is corrected in the stat and in EHP');
+ok(near(heroBy(calPsd, 401).ehp, base401.ehp), 'a correction only touches its hero');
+const pdA = E.powerDelta(psd.heroSaveDatas.find(h => h.heroKey === 201), calPsd, 0, 314141), pdB = E.powerDelta(psd.heroSaveDatas.find(h => h.heroKey === 201), psd, 0, 314141);
+ok(near(pdA.base.ehp, pdB.base.ehp * 1.2) && pdA.dDps > 0, 'gear comparisons use the corrected stats too');
+ok(rowOf(chk({ MaxHp: String(mv('MaxHp') * 10) }), 'MaxHp').state === 'check' && chk({ MaxHp: String(mv('MaxHp') * 10) }).lines.length === 0, 'a figure over x3 away is flagged, not applied');
+ok(rowOf(chk({ CriticalChance: String(mv('CriticalChance')) }), 'CriticalChance').state === 'check', 'a tenfold unit mistake is caught instead of being rescaled away');
+const miss = chk({ DodgeChance: '12%' });
+ok(rowOf(miss, 'DodgeChance').state === 'missing' && JSON.stringify(miss.lines) === '[["DodgeChance","FLAT",120]]', 'a stat the page did not have is added');
+const bd = chk({ BasicDps: String(m201.dpsForms.bonuses) }).dps;
+ok(bd.f === 'bonuses' && bd.match, 'the typed basic-attack DPS is matched to the formula it agrees with');
+ok(E.statusCheck(psd, { 201: { sig: 'old', v: { MaxHp: '1' } } })[201].stale && !same.stale, 'figures typed for another build are marked stale');
+
 console.log('\n-- power delta (gear) --');
 const rangerSave = psd.heroSaveDatas.find(h => h.heroKey === 201);
 const d = E.powerDelta(rangerSave, psd, 0, 314141);

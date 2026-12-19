@@ -50,6 +50,9 @@ for (const [id, key] of tabPairs) {
   ok(I18N.UI['en-US'][key] != null, `tab '${id}' label key '${key}' exists in en-US`);
 }
 
+// .fsort is a shared button style: binding handlers to every one of them hijacks other panels
+ok(!/querySelectorAll\('\.fsort'\)/.test(html), 'no handler is bound to every .fsort button');
+
 // 5. i18n coverage: every en-US key must exist (raw, not via fallback) in all 10 main
 // locales. The 6 smaller locales intentionally fall back to English for UI chrome, so
 // they're reported as info only, never a failure.

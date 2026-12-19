@@ -48,6 +48,7 @@ nothing ever leaves your machine.
 | **Plaguelands** | The intensities you've cleared ranked by gold, EXP and chest loot next to your best campaign stage, plus how safe the next one looks. |
 | **Sell, synthesize or alchemy** | One verdict per spare item, using Steam prices after fees, the Cube's real odds and what you prefer: better grades or gold. |
 | **Progress history** | One point per day from your saves (DPS, EHP, gold, levels, Cube, furthest stage). Loading older backups fills in past days. Stored only in your browser. |
+| **Calibration** | Type what the game's Detailed Stats screen shows and the page marks what matches, corrects what doesn't in every calculation, and can copy a comparison report. |
 | **Game news** | The latest official Steam announcements on the Overview, with the newest patch version and a warning when the game is ahead of the bundled data. Items in your save that the data doesn't know yet are listed instead of silently showing as `#key`. |
 | **Price history & alerts** | Every Steam price the app looks up is kept for 30 days, so the Sell list shows a ▲/▼ trend and the stash value gets a sparkline. Star gear and set a target price to get a notification when the cheapest listing drops to it. |
 | **Share a build** | Copy a link that opens a read-only card of your party (classes, levels, DPS/EHP, equipped gear). It holds no save data. |
@@ -96,7 +97,7 @@ One engine drives both surfaces: `engine/engine.js` (UMD, runs in the browser an
 effective DPS/EHP, leveling, the calibrated farm optimizer, idle, the rune tree and planners, and the
 gear and enchant deltas. Every tab calls the same `recommend()`. The stat model uses the exact formulas
 recovered from the game binary (via the community wiki) and was checked against the in-game Status panel,
-and a 209-assertion test suite validates it against a real save on every push.
+and a 221-assertion test suite validates it against a real save on every push.
 
 ```
 index.html            landing page
@@ -111,7 +112,7 @@ data/                 trimmed stage and rune tables
 There is deliberately no toolchain: edit a file, refresh the browser.
 
 ```bash
-node engine/test.cjs    # run the engine test suite (209 assertions vs a real save)
+node engine/test.cjs    # run the engine test suite (221 assertions vs a real save)
 ```
 
 CI runs the same suite on every push. Issues and PRs are welcome — and if the
