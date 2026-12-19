@@ -46,7 +46,7 @@ DB['heroes'] = {h['HeroKey']: {
     'cls': h['ClassType'], 'mainW': h['MainWeaponGearType'], 'subW': h['SubWeaponGearType'],
     **{k: n0(h[k]) for k in ('AttackDamage', 'AttackSpeed', 'CastSpeed', 'CriticalChance', 'CriticalDamage',
                              'MaxHp', 'Armor', 'MovementSpeed', 'CooldownReduction')},
-    'name': names(h['HeroNameKey']), 'skillKey': num(h['SkillKey']), 'icon': OLD['heroes'][h['HeroKey']]['icon'],
+    'name': names(h['HeroNameKey']), 'skillKey': num(h['SkillKey']), 'melee': h['IsMeleeHero'] == 'True', 'icon': OLD['heroes'][h['HeroKey']]['icon'],
 } for h in T['HeroInfoData']}
 
 DB['gearTypes'] = {g['GearType']: {'b1s': g['BaseStat1_STATTYPE'], 'b1m': g['BaseStat1_MODTYPE'],
@@ -327,6 +327,31 @@ for st in {r['st'] for r in DB['relics'].values()}:
         e['short'] = {l: re.sub(r'\s*\+?\s*\{0\}\s*%?\s*', '', v).strip(' :') for l, v in names(f'Stat_{st}_FLAT').items()}
 DB['dungeons'] = {d['StageKey']: {'ticket': num(d['SoulstoneItemKey']), 'open': num(d['OpenStageKey']), 'sec': num(d['TimeLimitSec']),
                                   'steps': [int(x) for x in d['RewardSteps'].split()]} for d in T['DungeonInfoData']}
+
+# ── rifts: which bosses open each one, and the grade odds of its chest. Rates are per million.
+# Rows tied to a DLC hero (HeroKeyCondition) are left out: they only roll when you own that hero. ──
+def grade_odds(box):
+    w = collections.Counter()
+    for d in drops.get(ITEMS[box]['DropKey'], []):
+        pick = d['RewardKey'] if d['RewardKey'] in ITEMS else str((g2i.get(d['RewardKey']) or [''])[0])
+        if pick in ITEMS and not n0(d['HeroKeyCondition']):
+            w[ITEMS[pick]['GRADE']] += n0(d['Weight'])
+    tot = sum(w.values())
+    return [[g, round(w[g] / tot * 100, 2)] for g in DB['grades'] if w[g]]
+
+
+BYKEY = {s['StageKey']: s for s in STAGES}
+DB['rifts'] = []
+for s in STAGES:
+    if s['STAGETYPE'] != 'CRACK':
+        continue
+    deep, src = BYKEY[s['CrackDeepStageKey']], [x for x in STAGES if x['CrackStageKey'] == s['StageKey']]
+    rates = {int(x['CrackRateM']) for x in src}
+    assert len(rates) == 1, (s['StageKey'], rates)
+    DB['rifts'].append({'key': int(s['StageKey']), 'deep': int(deep['StageKey']), 'lvl': num(s['StageLevel']),
+                        'rate': rates.pop() / 1e6, 'deepRate': int(s['CrackDeepRateM']) / 1e6,
+                        'from': [int(x['StageKey']) for x in src],
+                        'loot': grade_odds(s['BossDropItemKey']), 'deepLoot': grade_odds(deep['BossDropItemKey'])})
 
 # ── names. Gear names double as Steam market names, so they stay English. ──
 gearnames = {k: EN[i['NameKey']] for k, i in ITEMS.items() if DB['items'][k]['type'] == 'GEAR' and i['NameKey'] in EN}

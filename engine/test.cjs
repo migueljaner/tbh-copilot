@@ -318,6 +318,25 @@ ok(JSON.stringify(both) === JSON.stringify([['AttackSpeed', 'ADDITIVE', 100], ['
 const unslotted = Object.assign({}, dr, { relicEquipSaveData: { ReliquarySlots: [] } });
 ok(near(heroBy(unslotted, 201).ehp, base201.ehp) && E.relicStatLines(psd).length === 0, 'relics only count while slotted; older saves have none');
 
+console.log('\n-- armor cap by hero --');
+ok([101, 401].every(k => E.mitigCap(k) === 0.85) && [201, 301].every(k => E.mitigCap(k) === 0.75), 'Knight and Priest cap armor at 85%, Ranger and Sorcerer at 75%');
+ok(E.mitigation(1e9, 50, 10, 0.85) === 0.85 && E.mitigation(1e9, 50, 10) === 0.75, 'huge armor stops at the cap given (75% by default)');
+const tanky = withRelic([{ StatType: 6, ModType: 0, Value: 1e9 }]);
+const ehpAt = k => { const h = heroBy(tanky, k), s = h.stats, p = 1000; return h.ehp * (1 - Math.min(s.DodgeChance || 0, 750) / p) * (1 - Math.min(s.BlockChance || 0, 750) / p * 0.5) * (1 - (s.DamageReduction || 0) / p) / s.MaxHp; };
+ok(near(ehpAt(401), 1 / 0.15) && near(ehpAt(201), 1 / 0.25), 'hero EHP uses that cap (x6.67 for the Priest, x4 for the Ranger)');
+
+console.log('\n-- shining rifts --');
+const RF = E.DB.rifts;
+ok(RF.map(x => x.lvl).join() === '40,50,65,80,90' && RF.every(x => x.rate === 0.01 && x.deepRate === 0.021), 'five rifts, 1% per boss, 2.1% radiant');
+ok(RF.every(x => [x.loot, x.deepLoot].every(l => Math.abs(l.reduce((a, g) => a + g[1], 0) - 100) < 0.05)), 'grade odds add up to 100%');
+const srcs = RF.flatMap(x => x.from);
+ok(new Set(srcs).size === srcs.length && !srcs.some(k => E.DB.stages[k] && E.DB.stages[k].diff === 'NORMAL'), 'each stage opens a single rift, none on Normal');
+const rpSave = Object.assign({}, psd, { commonSaveData: Object.assign({}, psd.commonSaveData, { maxCompletedStage: 2305 }), RuneSaveData: psd.RuneSaveData.concat([{ RuneKey: 1906001, Level: 1 }]) });
+const rp = E.riftPlan(rpSave, { all: [{ key: 2101, clearTime: 90 }, { key: 2103, clearTime: 60 }, { key: 2305, clearTime: 200 }, { key: 2306, clearTime: 10 }] });
+ok(rp.rifts.map(x => x.reachable).join() === 'true,true,false,false,false', 'after clearing Nightmare 3-5 only the Lv40 and Lv50 rifts are reachable');
+ok(rp.rifts[0].best.key === 2103 && rp.rifts[0].secPerRift === 6000 && rp.rifts[1].best.key === 2305, 'best = fastest cleared stage; uncleared ones are ignored; 60 s clears = one rift per 6000 s');
+ok(rp.storage.owned === 1 && rp.storage.total === 3 && rp.storage.nextCost === 100000000, 'capacity runes owned and the next cost come from the save');
+
 console.log('\n-- power delta (gear) --');
 const rangerSave = psd.heroSaveDatas.find(h => h.heroKey === 201);
 const d = E.powerDelta(rangerSave, psd, 0, 314141);

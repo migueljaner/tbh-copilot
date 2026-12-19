@@ -780,6 +780,21 @@
  };
  for (const l in V14) { UI[l] = Object.assign(UI[l] || {}, V14[l]); }
 
+ // Shining Rifts panel (rift names themselves come from the game's data)
+ const RIFT = {
+ 'en-US': { rf_title: "SHINING RIFTS", rf_note: "Every boss from Nightmare up has a {0}% chance to open a rift: about 1 in {1} clears. The stage sets the rift’s level. The save doesn’t store how many portals you have.", rf_runes: "Rift capacity runes: {0}/{1}", rf_next: "next one costs {0} gold", rf_from: "Opens from: {0}", rf_best: "your fastest stage: {0}", rf_time: "about one every {0}", rf_locked: "not unlocked yet" },
+ 'pt-BR': { rf_title: "FENDAS BRILHANTES", rf_note: "Cada chefe a partir de Pesadelo tem {0}% de chance de abrir uma fenda: cerca de 1 a cada {1} limpezas. O estágio define o nível. O save não guarda quantos portais você tem.", rf_runes: "Runas de capacidade de fendas: {0}/{1}", rf_next: "a próxima custa {0} de ouro", rf_from: "Abre em: {0}", rf_best: "seu estágio mais rápido: {0}", rf_time: "cerca de uma a cada {0}", rf_locked: "ainda não desbloqueada" },
+ 'es-ES': { rf_title: "GRIETAS BRILLANTES", rf_note: "Cada jefe desde Pesadilla tiene un {0}% de abrir una grieta: más o menos 1 de cada {1} limpiezas. La etapa decide su nivel. La partida no guarda cuántos portales tienes.", rf_runes: "Runas de capacidad de grietas: {0}/{1}", rf_next: "la siguiente cuesta {0} de oro", rf_from: "Se abre en: {0}", rf_best: "tu etapa más rápida: {0}", rf_time: "más o menos una cada {0}", rf_locked: "aún sin desbloquear" },
+ 'fr-FR': { rf_title: "FAILLES BRILLANTES", rf_note: "Chaque boss à partir de Cauchemar a {0}% de chances d’ouvrir une faille : environ 1 clear sur {1}. L’étape fixe son niveau. La sauvegarde n’indique pas combien de portails tu as.", rf_runes: "Runes de capacité de failles : {0}/{1}", rf_next: "la prochaine coûte {0} d’or", rf_from: "S’ouvre dans : {0}", rf_best: "ton étape la plus rapide : {0}", rf_time: "environ une toutes les {0}", rf_locked: "pas encore débloquée" },
+ 'de-DE': { rf_title: "LEUCHTENDE RISSE", rf_note: "Jeder Boss ab Albtraum öffnet mit {0}% Chance einen Riss: etwa 1 von {1} Durchläufen. Die Stufe bestimmt sein Level. Der Spielstand speichert deine Portalanzahl nicht.", rf_runes: "Riss-Kapazitätsrunen: {0}/{1}", rf_next: "die nächste kostet {0} Gold", rf_from: "Öffnet sich in: {0}", rf_best: "deine schnellste Stufe: {0}", rf_time: "etwa einer alle {0}", rf_locked: "noch nicht freigeschaltet" },
+ 'ja-JP': { rf_title: "輝く裂け目", rf_note: "ナイトメア以上のボスは {0}% の確率で裂け目を開きます（約 {1} 周に1回）。レベルはステージで決まります。所持ポータル数はセーブに記録されません。", rf_runes: "裂け目の容量ルーン: {0}/{1}", rf_next: "次は {0} ゴールド", rf_from: "出現ステージ: {0}", rf_best: "最速ステージ: {0}", rf_time: "約 {0} に1回", rf_locked: "未解放" },
+ 'ko-KR': { rf_title: "빛나는 균열", rf_note: "나이트메어 이상의 보스는 {0}% 확률로 균열을 엽니다(약 {1}회 클리어당 1회). 레벨은 스테이지가 결정합니다. 보유 포털 수는 세이브에 저장되지 않습니다.", rf_runes: "균열 용량 룬: {0}/{1}", rf_next: "다음 룬은 {0} 골드", rf_from: "출현 스테이지: {0}", rf_best: "가장 빠른 스테이지: {0}", rf_time: "약 {0}마다 1회", rf_locked: "아직 해금되지 않음" },
+ 'zh-Hans': { rf_title: "闪耀裂隙", rf_note: "噩梦及以上的首领有 {0}% 几率打开裂隙：约每 {1} 次通关 1 次。关卡决定裂隙等级。存档不记录你拥有的传送门数量。", rf_runes: "裂隙容量符文：{0}/{1}", rf_next: "下一个需要 {0} 金币", rf_from: "出现于：{0}", rf_best: "你最快的关卡：{0}", rf_time: "约每 {0} 一次", rf_locked: "尚未解锁" },
+ 'zh-Hant': { rf_title: "閃耀裂隙", rf_note: "噩夢及以上的首領有 {0}% 機率開啟裂隙：約每 {1} 次通關 1 次。關卡決定裂隙等級。存檔不記錄你擁有的傳送門數量。", rf_runes: "裂隙容量符文：{0}/{1}", rf_next: "下一個需要 {0} 金幣", rf_from: "出現於：{0}", rf_best: "你最快的關卡：{0}", rf_time: "約每 {0} 一次", rf_locked: "尚未解鎖" },
+ 'ru-RU': { rf_title: "СИЯЮЩИЕ РАЗЛОМЫ", rf_note: "Каждый босс от Кошмара и выше с шансом {0}% открывает разлом: примерно 1 раз на {1} прохождений. Уровень зависит от этапа. Число порталов в сохранении не хранится.", rf_runes: "Руны вместимости разломов: {0}/{1}", rf_next: "следующая стоит {0} золота", rf_from: "Открывается на: {0}", rf_best: "ваш самый быстрый этап: {0}", rf_time: "примерно раз в {0}", rf_locked: "ещё не открыт" },
+ };
+ for (const l in RIFT) { UI[l] = Object.assign(UI[l] || {}, RIFT[l]); }
+
  function t(locale, key, vars) {
  const tbl = UI[locale] || UI['en-US'];
  let s = (tbl && tbl[key] != null) ? tbl[key] : (UI['en-US'][key] != null ? UI['en-US'][key] : key);

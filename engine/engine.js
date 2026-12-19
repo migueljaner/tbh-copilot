@@ -8,7 +8,8 @@
 
  const PARAMS = {
  // From the decompiled binary via wiki/mechanics (HIGH confidence):
- MITIG_CAP: 0.75, ARMOR_PIERCE: 0.4,
+ MITIG_CAP: 0.75, MITIG_CAP_MELEE: 0.85, // armor reduction cap; melee heroes got 85% in 1.01.00
+ ARMOR_PIERCE: 0.4,
  CRITDMG_DIVISOR: 1000,
  PERCENT_DIVISOR: 1000,
  BASIC_ATTACK_MULT: 1.9,
@@ -169,22 +170,23 @@
  }
  const refStageLevel = psd => (DB.stages[campaignKey(psd)] || {}).lvl || 1;
  const refDamage = psd => ((DB.stageThreat||{})[campaignKey(psd)] || {}).hit || 0;
- function mitigation(armor, stageLevel, damage) {
+ const mitigCap = heroKey => (DB.heroes[String(heroKey)] || {}).melee ? PARAMS.MITIG_CAP_MELEE : PARAMS.MITIG_CAP;
+ function mitigation(armor, stageLevel, damage, cap) {
  stageLevel = stageLevel || 1; damage = damage || 0;
  const a = armor || 0, T = 14 * stageLevel + 12;
  const denom = a * a + T * (a + PARAMS.ARMOR_PIERCE * damage);
  const red = denom > 0 ? (a * a) / denom : 0;
- return Math.min(red, PARAMS.MITIG_CAP);
+ return Math.min(red, cap || PARAMS.MITIG_CAP);
  }
- function mitigMult(s, sl, dmg) {
+ function mitigMult(s, sl, dmg, cap) {
  const P = PARAMS.PERCENT_DIVISOR;
  const dodge = Math.min(s.DodgeChance || 0, 750 + (s.MaxDodgeChance || 0)) / P;
  const block = Math.min(s.BlockChance || 0, 750 + (s.MaxBlockChance || 0)) / P;
- const armorRed = mitigation(s.Armor || 0, sl, dmg);
+ const armorRed = mitigation(s.Armor || 0, sl, dmg, cap);
  const dr = Math.min(s.DamageReduction || 0, 900) / P;
  return Math.max(0.01, (1 - dodge) * (1 - block * 0.5) * (1 - armorRed) * (1 - dr));
  }
- const ehp = (s, sl, dmg) => (s.MaxHp || 0) / mitigMult(s, sl, dmg);
+ const ehp = (s, sl, dmg, cap) => (s.MaxHp || 0) / mitigMult(s, sl, dmg, cap);
  const power = (s, sl, dmg, delivery) => Math.sqrt(Math.max(0, dpsOf(s, delivery)) * Math.max(0, ehp(s, sl, dmg)));
 
  const DELIVERY_STR = { Melee: 'Melee', Projectile: 'Projectile', AOE: 'AOE', Summon: 'Summon' };
@@ -210,7 +212,7 @@
  }
 
  function effDpsOf(heroSave, psd, s, delivery) { return dpsOf(s, delivery, autoElementOf(heroSave.heroKey)) + skillDpsEst(heroSave, psd, s) * (PARAMS.SKILL_SCALE || 1); }
- function effPower(heroSave, psd, s, sl, dmg, delivery) { return Math.sqrt(Math.max(0, effDpsOf(heroSave, psd, s, delivery)) * Math.max(0, ehp(s, sl, dmg))); }
+ function effPower(heroSave, psd, s, sl, dmg, delivery) { return Math.sqrt(Math.max(0, effDpsOf(heroSave, psd, s, delivery)) * Math.max(0, ehp(s, sl, dmg, mitigCap(heroSave.heroKey)))); }
 
  function heroStats(heroSave, psd, runeStats, stageLevel) {
  stageLevel = stageLevel || refStageLevel(psd);
@@ -221,7 +223,7 @@
  const autoDps = dpsOf(s, delivery, autoElementOf(heroSave.heroKey));
  const skillDps = skillDpsEst(heroSave, psd, s) * (PARAMS.SKILL_SCALE || 1);
  const effDps = autoDps + skillDps;
- const eHp = ehp(s, stageLevel, dmg);
+ const eHp = ehp(s, stageLevel, dmg, mitigCap(heroSave.heroKey));
  return { heroKey: heroSave.heroKey, cls: (DB.heroes[heroSave.heroKey]||{}).cls, level: heroSave.HeroLevel,
  stats: s, dps: effDps, autoDps, skillDpsEst: skillDps,
  ehp: eHp, power: Math.sqrt(Math.max(0, effDps) * Math.max(0, eHp)),
@@ -242,7 +244,7 @@
  if (oldKey) for (const [st, mt, v] of gearStatLines(oldKey)) rm(st, mt, v);
  if (newGearKey) for (const [st, mt, v] of gearStatLines(newGearKey)) { (c[st] = c[st]||{})[mt] = (c[st][mt]||[]); c[st][mt].push(v); }
  const s2 = aggregate(c);
- const next = { dps: effDpsOf(heroSave, psd, s2, delivery), ehp: ehp(s2, stageLevel, dmg), power: effPower(heroSave, psd, s2, stageLevel, dmg, delivery) };
+ const next = { dps: effDpsOf(heroSave, psd, s2, delivery), ehp: ehp(s2, stageLevel, dmg, mitigCap(heroSave.heroKey)), power: effPower(heroSave, psd, s2, stageLevel, dmg, delivery) };
  return { base: { dps: base.dps, ehp: base.ehp, power: base.power },
  next, dPower: next.power - base.power, dDps: next.dps - base.dps, dEhp: next.ehp - base.ehp };
  }
@@ -622,7 +624,7 @@
  function stageDanger(psd, heroes, D, stageKey) {
  const s = DB.stages[String(stageKey)], threat = (DB.stageThreat || {})[String(stageKey)];
  if (!s || !threat) return null;
- const partyEHP = heroes.reduce((a, h) => a + ehp(h.stats, s.lvl, threat.hit), 0);
+ const partyEHP = heroes.reduce((a, h) => a + ehp(h.stats, s.lvl, threat.hit, mitigCap(h.heroKey)), 0);
  const incomingDps = threat.dps * Math.min(threat.perWave || 1, 4);
  const ct = clearTime(s, D);
  return { stageKey: String(stageKey), lvl: s.lvl, partyEHP, incomingDps, clearTime: ct,
@@ -991,6 +993,29 @@
  });
  }
 
+ // ── Shining Rifts (1.4.0) ────────────────────────────────────────────────
+ // Every boss from Nightmare up has the same small chance (DB.rifts[].rate) to open a portal,
+ // and the stage decides the rift's level. So for each rift: the stages that open it, the
+ // fastest of them the player has cleared, and the chest's grade odds. Stored portals are not
+ // in the save; only the capacity runes are.
+ function riftPlan(psd, farm) {
+ const maxC = ((psd && psd.commonSaveData) || {}).maxCompletedStage, ord = DB.stageOrder, iMax = ord.indexOf(Number(maxC));
+ const rowOf = {}; for (const r of (farm && farm.all) || []) rowOf[String(r.key)] = r;
+ const rifts = (DB.rifts || []).map(rf => {
+ const campaign = rf.from.filter(k => DB.stages[String(k)]), plague = rf.from.filter(k => !DB.stages[String(k)]);
+ const open = campaign.filter(k => { const i = ord.indexOf(k); return i >= 0 && i <= iMax; });
+ let best = null;
+ for (const k of open) { const row = rowOf[String(k)]; if (row && row.clearTime > 0 && (!best || row.clearTime < best.clearTime)) best = { key: k, clearTime: row.clearTime }; }
+ if (!best && open.length) best = { key: open[0], clearTime: null };
+ return { key: rf.key, deep: rf.deep, lvl: rf.lvl, rate: rf.rate, deepRate: rf.deepRate, loot: rf.loot, deepLoot: rf.deepLoot,
+ campaign, plague, reachable: open.length > 0, best, clears: Math.round(1 / rf.rate), secPerRift: best && best.clearTime ? best.clearTime / rf.rate : null };
+ });
+ const runes = Object.keys(DB.runes).filter(k => ((DB.runeLevels[String(DB.runes[k].ldk)] || {})[1] || {}).st === 'CrackPortalStorage').map(Number).sort((a, b) => a - b);
+ const lvlOf = {}; for (const r of (psd && psd.RuneSaveData) || []) lvlOf[r.RuneKey] = r.Level;
+ const missing = runes.filter(k => !(lvlOf[k] > 0));
+ return { rifts, storage: { owned: runes.length - missing.length, total: runes.length, nextCost: missing.length ? DB.runeLevels[String(DB.runes[missing[0]].ldk)][1].cost : null } };
+ }
+
  // .NET ticks (commonSaveData.*Time) → unix ms; null when missing.
  function ticksToMs(t) { const n = Number(t); return n > 0 ? Math.round((n / 1e7 - 62135596800) * 1000) : null; }
  function backupInfo(psd) {
@@ -1144,7 +1169,7 @@
  collect, aggregate, dps, ehp, power, mitigation,
  runeContrib, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,
- bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, relicStatLines, campaignKey, difficultyOf, chestDrop, CHEST_DROP_COOLDOWN, unknownItems, versionInTitle, latestPatch, pushPricePoint, priceTrend, buildSnapshot, validSnapshot, relicUids, materialCounts, dungeonProgress, ticksToMs, backupInfo, relicSummary, inventory, storageGrid,
+ bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, relicStatLines, campaignKey, difficultyOf, chestDrop, CHEST_DROP_COOLDOWN, unknownItems, versionInTitle, latestPatch, pushPricePoint, priceTrend, buildSnapshot, validSnapshot, relicUids, materialCounts, dungeonProgress, riftPlan, mitigCap, ticksToMs, backupInfo, relicSummary, inventory, storageGrid,
  OFFLINE_RUNES: { gold: OFFLINE_GOLD_RUNES, exp: OFFLINE_EXP_RUNES, unlock: OFFLINE_UNLOCK_RUNE } };
  g.TBHEngine = API;
  if (typeof module !== 'undefined' && module.exports) module.exports = API;
