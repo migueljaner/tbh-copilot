@@ -681,7 +681,8 @@
  const equipped = new Set(); for (const h of psd.heroSaveDatas || []) for (const u of h.equippedItemIds || []) if (u) equipped.add(u);
  let sellGold = 0, cubeExp = 0, count = 0;
  for (const it of psd.itemSaveDatas || []) { if (equipped.has(it.UniqueId)) continue; const g = DB.itemSell[String(it.ItemKey)]; if (g != null) { sellGold += g; count++; } cubeExp += DB.itemCubeExp[String(it.ItemKey)] || 0; }
- return { looseItems: count, sellGold, cubeExp };
+ const rc = runeContrib(psd), P = PARAMS.PERCENT_DIVISOR;
+ return { looseItems: count, sellGold: Math.round(sellGold * (1 + (rc.CubeAlchemyGoldPercent || 0) / P)), cubeExp: Math.round(cubeExp * (1 + (rc.CubeExpPercent || 0) / P)) };
  }
 
  function gearProgression(psd, frontierLvl) {
@@ -1073,14 +1074,78 @@
  readiness: sv ? sv.readiness : null, rating: sv ? sv.rating : null, needsMorePower: sv ? sv.readiness < 0.8 : false };
  }
 
- function synthesisPlan(psd) {
- const equipped = new Set(); for (const h of psd.heroSaveDatas || []) for (const u of h.equippedItemIds || []) if (u) equipped.add(u);
- const byGrade = {};
- for (const it of psd.itemSaveDatas || []) { if (equipped.has(it.UniqueId)) continue; const idb = DB.items[it.ItemKey]; if (!idb || !idb.gt) continue; byGrade[idb.grade] = (byGrade[idb.grade] || 0) + 1; }
- const out = [];
- for (const [grade, n] of Object.entries(byGrade)) { const r = DB.synthesis[grade]; if (r && n >= r.amount) out.push({ grade, have: n, need: r.amount, fuses: Math.floor(n / r.amount), nextGrade: DB.grades[DB.grades.indexOf(grade) + 1] }); }
- return out;
+ // ── Cube planner ──────────────────────────────────────────────────────────
+ // Synthesis turns 9 spare items of one grade and one kind (gear, accessory, material, relic,
+ // reliquary) into 1 of a higher grade. Grade odds and result levels are the game's own weights;
+ // the recipe tier is capped by what the save has unlocked. Alchemy turns items into gold.
+ // Never counted as spare: equipped or slotted items, locked ones, starred templates, anything
+ // in opts.keepUids (suggested upgrades), gear with a unique stat, and retired gear.
+ const ACCESSORY = { AMULET: 1, EARING: 1, RING: 1, BRACER: 1 }, SYNTH_NEED = 9, SYNTH_CUBE = { IMMORTAL: 10, CELESTIAL: 50 };
+ function synthKind(key) {
+ const i = DB.items[String(key)]; if (!i || i.lg) return null;
+ if (i.type === 'GEAR') return ACCESSORY[i.gt] ? 'Accessory' : 'Gear';
+ if (i.type === 'MATERIAL') return i.sy ? 'Material' : null;
+ if (i.type === 'RELIC') return DB.relics[String(key)] ? 'Relic' : 'Reliquary';
+ return null;
  }
+ const pct = (ws, names) => { const t = ws.reduce((a, b) => a + b, 0); return t ? ws.map((w, i) => [names[i], w / t * 100]).filter(x => x[0] != null && x[1] > 0) : []; };
+ // the best unlocked recipe nine of these items can feed: highest tier, then highest average row
+ function synthRecipe(kind, levels, maxTier) {
+ const rows = DB.synth.rows.filter(r => r[0] === kind && r[1] <= maxTier).sort((a, b) => b[1] - a[1] || b[3] - a[3]);
+ const floorOf = t => Math.min(...DB.synth.rows.filter(r => r[0] === kind && r[1] === t).map(r => r[4]));
+ for (const r of rows) {
+ const ok = levels.filter(l => l >= floorOf(r[2])); if (ok.length < SYNTH_NEED) continue;
+ if (ok.reduce((a, b) => a + b, 0) / ok.length < r[3]) continue;
+ const lv = DB.synth.levels.filter(l => l >= r[4] && l <= r[5]);
+ return { tier: r[1], usable: ok.length, levels: pct(r[6].slice(0, lv.length), lv) };
+ }
+ return null;
+ }
+ function cubePlan(psd, opts) {
+ opts = opts || {};
+ const fav = new Set((opts.favKeys || []).map(String)), keepU = new Set((opts.keepUids || []).map(String)), locked = new Set();
+ for (const k of ['stashSaveDatas', 'inventorySaveDatas', 'materialStashSaveDatas']) for (const r of psd[k] || []) if (r.IsBlocked && r.ItemUniqueId) locked.add(String(r.ItemUniqueId));
+ const lvl = (psd.cubeSaveLevelData || {}).Level || 1, exp = (psd.cubeSaveLevelData || {}).Exp || 0;
+ const syn = (psd.cubeRecipeSaveDatas || []).find(r => r.CubeKey === 100001);
+ const maxTier = syn ? Math.floor((syn.MaxUnlockRecipeKey % 1000) / 10) : 1;
+ const rc = runeContrib(psd), P = PARAMS.PERCENT_DIVISOR, goldX = 1 + (rc.CubeAlchemyGoldPercent || 0) / P, expX = 1 + (rc.CubeExpPercent || 0) / P;
+ const groups = {}, kept = { unique: 0, retired: 0, protected: 0 }; let gold = 0, cubeExp = 0;
+ for (const i of inventory(psd)) {
+ if (i.loc === 'equipped' || i.loc === 'relic' || i.loc === 'trading') continue;
+ const idb = DB.items[String(i.key)]; if (!idb) continue;
+ const guarded = i.blocked || locked.has(i.uid) || keepU.has(i.uid) || fav.has(String(i.key));
+ if (idb.type === 'GEAR' && guarded) { kept.protected++; continue; }
+ if (guarded) continue;
+ if (idb.type === 'GEAR' && (DB.gear[String(i.key)] || {}).uniq) { kept.unique++; continue; }
+ const g = (DB.itemSell[String(i.key)] || 0) * goldX, x = (DB.itemCubeExp[String(i.key)] || 0) * expX;
+ gold += g; cubeExp += x;
+ if (idb.lg) { kept.retired++; continue; }
+ const kind = synthKind(i.key); if (!kind || !idb.grade || idb.grade === 'COSMIC') continue;
+ const e = groups[kind + idb.grade] = groups[kind + idb.grade] || { kind, grade: idb.grade, have: 0, levels: [], gold: 0 };
+ e.have += i.qty; e.gold += g; if (idb.lvl != null) for (let n = 0; n < i.qty; n++) e.levels.push(idb.lvl);
+ }
+ const out = Object.values(groups).map(e => {
+ const gi = DB.grades.indexOf(e.grade), relic = e.kind === 'Relic' || e.kind === 'Reliquary';
+ const odds = pct((relic ? DB.synth.relicOdds : DB.synth.odds)[e.grade], [gi, gi + 1, gi + 2].map(n => DB.grades[n]));
+ const rec = e.levels.length && !relic ? synthRecipe(e.kind, e.levels, maxTier) : null;
+ const usable = e.kind === 'Gear' || e.kind === 'Accessory' ? (rec ? rec.usable : Math.min(e.have, SYNTH_NEED - 1)) : e.have;
+ const needCube = Object.keys(SYNTH_CUBE).filter(g => gi >= DB.grades.indexOf(g)).reduce((a, g) => Math.max(a, SYNTH_CUBE[g]), 1);
+ const times = lvl >= needCube ? Math.floor(usable / SYNTH_NEED) : 0;
+ return { kind: e.kind, grade: e.grade, have: e.have, times, missing: times ? 0 : Math.max(0, SYNTH_NEED - usable), needCube: lvl < needCube ? needCube : null,
+ odds, levels: rec ? rec.levels : [], tier: rec ? rec.tier : null, goldPerSynth: e.gold ? Math.round(e.gold / e.have * SYNTH_NEED) : 0 };
+ }).sort((a, b) => (b.times > 0) - (a.times > 0) || DB.grades.indexOf(b.grade) - DB.grades.indexOf(a.grade) || a.kind.localeCompare(b.kind));
+ const nextTier = DB.synth.tierCube[String(maxTier + 1)] ? maxTier + 1 : null, at = nextTier ? DB.synth.tierCube[String(nextTier)] : null;
+ const range = nextTier ? DB.synth.rows.filter(r => r[0] === 'Gear' && r[1] === nextTier) : [];
+ const expLeft = at && at > lvl ? Math.max(0, DB.synth.cubeLevels.slice(lvl - 1, at - 1).reduce((a, b) => a + b, 0) - exp) : 0;
+ return { level: lvl, maxTier, groups: out, kept, gold: Math.round(gold), cubeExp: Math.round(cubeExp),
+ next: nextTier ? { tier: nextTier, cubeLevel: at, expLeft: Math.round(expLeft), minLvl: Math.min(...range.map(r => r[4])), maxLvl: Math.max(...range.map(r => r[5])) } : null };
+ }
+
+ function synthesisPlan(psd) {
+ return cubePlan(psd).groups.filter(g => g.times > 0 && (g.kind === 'Gear' || g.kind === 'Accessory'))
+ .map(g => ({ kind: g.kind, grade: g.grade, have: g.have, need: SYNTH_NEED, fuses: g.times, nextGrade: DB.grades[DB.grades.indexOf(g.grade) + 1] }));
+ }
+
 
  function forecast(psd, level, idle, goldPerSec) {
  return { nextLevel: level.map(l => ({ heroKey: l.heroKey, etaSec: l.etaSec })).filter(x => x.etaSec),
@@ -1165,7 +1230,7 @@
 
  const API = { DB, PARAMS, parseSave, recommend, heroStats, powerDelta, runePlan, runeTreeStatus, gearAdvisor,
  bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, enchantAdvisor, apAdvisor,
- xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, forecast,
+ xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, cubePlan, synthRecipe, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
  runeContrib, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,

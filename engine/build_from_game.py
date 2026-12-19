@@ -84,6 +84,12 @@ for k, i in ITEMS.items():
          'lvl': num(i['Level']), 'type': 'RELIC' if rel else i['ITEMTYPE'], 'icon': icon_path(i)}
     if i['CanExchangeMarketable'] != 'True':
         e['nt'] = 1
+    # lg: gear retired in the June 2026 reset. It has no market flag at all and no drop, recipe or
+    # synthesis gives it any more; the game won't synthesize it. sy: materials the Cube accepts.
+    if i['ITEMTYPE'] == 'GEAR' and i['CanExchangeMarketable'] == '':
+        e['lg'] = 1
+    if i['ItemSynthesisType'] == 'Material':
+        e['sy'] = 1
     DB['items'][k] = e
 
 DB['skills'] = {s['SkillKey']: {
@@ -263,6 +269,22 @@ for r in T['SynthesisRecipeInfoData']:
     if cur is None or int(r['RecipeTier']) < cur['tier']:
         DB['synthesis'][r['GRADE']] = {'amount': num(r['MaterialAmount']), 'tier': int(r['RecipeTier']),
                                        'minLvl': num(r['MinResultLevel']), 'maxLvl': num(r['MaxResultLevel'])}
+
+# ── Cube synthesis: 9 of one grade → 1. rows = [type, tier, lowest material tier, average level needed,
+# min/max result level, weights over the obtainable levels in that range]; odds = [same, +1, +2 grade]. ──
+w_of = lambda g, p, ks: [n0(g.get(p + k)) for k in ks]
+KS = ('SameGradeWeight', 'Higher1GradeWeight', 'Higher2GradeWeight')
+rows = {(r['ItemSynthesisType'], num(r['RecipeTier']), num(r['MinMaterialTier']), n0(r['MinMaterialAverageLevel']),
+         num(r['MinResultLevel']), num(r['MaxResultLevel']),
+         tuple(x for x in (n0(r[f'LevelWeight{j}']) for j in (1, 2, 3, 4)) if x))
+        for r in T['SynthesisRecipeInfoData'] if r['ItemSynthesisType'] in ('Gear', 'Accessory')}
+DB['synth'] = {
+    'rows': [[*r[:6], list(r[6])] for r in sorted(rows)],
+    'levels': sorted({int(r['ItemLevel']) for r in T['SynthesisDropInfoData'] if r['ItemSynthesisType'] == 'Gear'}),
+    'tierCube': {r['RecipeTier']: num(r['UnlockCubeLevel']) for r in T['CubeSubRecipeInfoData'] if r['RECIPETYPE'] == 'SYNTHESIS'},
+    'odds': {g['GRADE']: w_of(g, '', KS) for g in T['GradeInfoData']},
+    'relicOdds': {g['GRADE']: w_of(g, 'Relic_', KS) for g in T['GradeInfoData']},
+    'cubeLevels': [n0(r['ExpForLevelUp']) for r in sorted(T['CubeLevelInfoData'], key=lambda r: int(r['Level']))]}
 
 # ── drop finder: monster chest of each 5-level band → weighted item groups ──
 g2i, drops = collections.defaultdict(list), collections.defaultdict(list)

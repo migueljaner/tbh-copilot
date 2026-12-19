@@ -337,6 +337,36 @@ ok(rp.rifts.map(x => x.reachable).join() === 'true,true,false,false,false', 'aft
 ok(rp.rifts[0].best.key === 2103 && rp.rifts[0].secPerRift === 6000 && rp.rifts[1].best.key === 2305, 'best = fastest cleared stage; uncleared ones are ignored; 60 s clears = one rift per 6000 s');
 ok(rp.storage.owned === 1 && rp.storage.total === 3 && rp.storage.nextCost === 100000000, 'capacity runes owned and the next cost come from the save');
 
+console.log('\n-- cube planner --');
+const pick = (f, n) => Object.keys(E.DB.items).map(Number).filter(k => f(E.DB.items[k], k)).slice(0, n || 1);
+const plain = k => !(E.DB.gear[k] || {}).uniq;
+const [swordI80] = pick((i, k) => i.gt === 'SWORD' && i.grade === 'IMMORTAL' && i.lvl === 80 && !i.lg && plain(k));
+const [ringI80] = pick((i, k) => i.gt === 'RING' && i.grade === 'IMMORTAL' && i.lvl === 80 && !i.lg && plain(k));
+const [oldI] = pick((i, k) => i.gt === 'SWORD' && i.grade === 'IMMORTAL' && i.lg && plain(k));
+const [matR] = pick(i => i.type === 'MATERIAL' && i.grade === 'RARE' && i.sy);
+const cubeSave = (items, extra) => Object.assign({ commonSaveData: {}, heroSaveDatas: [], RuneSaveData: [], cubeSaveLevelData: { Level: 77, Exp: 0 }, cubeRecipeSaveDatas: [{ CubeKey: 100001, MaxUnlockRecipeKey: 100081 }],
+ itemSaveDatas: items.flatMap(([key, n], j) => Array.from({ length: n }, (_, q) => ({ ItemKey: key, UniqueId: `${j}-${q}` }))) }, extra);
+const grp = (save, kind, opts) => E.cubePlan(save, opts).groups.find(x => x.kind === kind);
+ok(swordI80 && ringI80 && oldI && matR, 'test items exist');
+ok(grp(cubeSave([[swordI80, 9]]), 'Gear').times === 1 && grp(cubeSave([[swordI80, 8]]), 'Gear').missing === 1, 'nine of a grade make one synthesis; eight are one short');
+const mixed = E.cubePlan(cubeSave([[swordI80, 5], [ringI80, 4]]));
+ok(mixed.groups.every(x => x.times === 0) && mixed.groups.length === 2 && E.synthesisPlan(cubeSave([[swordI80, 5], [ringI80, 4]])).length === 0, 'gear and accessories are never mixed in one synthesis');
+const g80 = grp(cubeSave([[swordI80, 9]]), 'Gear'), sum = a => a.reduce((x, y) => x + y[1], 0);
+ok(g80.odds.map(x => x[0]).join() === 'IMMORTAL,ARCANA,BEYOND' && near(g80.odds[1][1], 160400 / 200500 * 100) && near(sum(g80.odds), 100), 'Immortal: 80% Arcana, 19.75% stays Immortal, 0.25% Beyond');
+ok(g80.tier === 8 && g80.levels.map(x => x[0]).join() === '65,80' && near(g80.levels[1][1], 80), 'Cube tier 8 with a Lv80 average gives Lv65 (20%) or Lv80 (80%)');
+const t9 = grp(cubeSave([[swordI80, 9]], { cubeRecipeSaveDatas: [{ CubeKey: 100001, MaxUnlockRecipeKey: 100091 }] }), 'Gear');
+ok(t9.tier === 9 && t9.levels.map(x => x[0]).join() === '80,90', 'tier 9 unlocked: Lv80 or Lv90 results');
+ok(E.cubePlan(cubeSave([])).next.cubeLevel === 80, 'the next recipe and its Cube level are reported');
+const guard = cubeSave([[swordI80, 9]], { stashSaveDatas: [{ Index: 0, ItemUniqueId: '0-0', IsBlocked: true, IsUnLock: true }] });
+ok(grp(guard, 'Gear').have === 8 && E.cubePlan(guard).kept.protected === 1, 'a locked slot protects its item');
+ok(!grp(cubeSave([[swordI80, 9]]), 'Gear', { favKeys: [swordI80] }), 'starred or suggested items are never spare');
+const retired = E.cubePlan(cubeSave([[oldI, 9]]));
+ok(retired.groups.length === 0 && retired.kept.retired === 9 && retired.gold > 0, 'retired gear cannot be synthesized but still has alchemy value');
+const mats = cubeSave([], { itemSaveDatas: [{ ItemKey: matR, UniqueId: 'm' }], materialStashSaveDatas: [{ ItemKey: matR, ItemUniqueId: 'm', Quantity: 20 }] });
+ok(grp(mats, 'Material').times === 2, 'material stacks count by quantity (20 -> 2 syntheses)');
+const boosted = E.cubePlan(cubeSave([[swordI80, 1]], { RuneSaveData: Object.keys(E.DB.runes).filter(k => E.DB.runeLevels[String(E.DB.runes[k].ldk)][1].st === 'CubeAlchemyGoldPercent').slice(0, 1).map(k => ({ RuneKey: +k, Level: 1 })) }));
+ok(boosted.gold > E.DB.itemSell[swordI80], 'alchemy runes raise the gold estimate');
+
 console.log('\n-- power delta (gear) --');
 const rangerSave = psd.heroSaveDatas.find(h => h.heroKey === 201);
 const d = E.powerDelta(rangerSave, psd, 0, 314141);
