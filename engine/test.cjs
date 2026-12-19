@@ -252,6 +252,43 @@ ok(!E.validSnapshot({ v: 1, gv: '<b>', st: 'x', h: [] }) && !E.validSnapshot({ v
 const dsnap = E.buildSnapshot(null, r, {});
 ok(E.validSnapshot(dsnap) && dsnap.h.some(h => h[2].some(k => k > 0)), 'without a save, gear comes from the recommendation (demo-safe)');
 
+console.log('\n-- 1.4.0 save layout (synthetic) --');
+const DBx = E.DB;
+const mk = Number(Object.keys(DBx.items).find(k => DBx.items[k].type === 'MATERIAL'));
+const gk = Number(Object.keys(DBx.items).find(k => DBx.items[k].type === 'GEAR'));
+const psd14 = {
+ commonSaveData: { version: '1.4.0', currentStageKey: 4305, maxCompletedStage: 4310, lastSavedTime: 639332407078390312, LastDailyBackUpTime: 639332067770814048, LastRollingBackUpTime: 639332213158826375,
+ materialDungeonClearedTier: [3, 3, 0, 2], goldDungeonClearedTier: [3, 0, 0, 2],
+ extraDungeonBestRecords: [{ StageKey: 401111, Best: 100 }, { StageKey: 401141, Best: 100 }, { StageKey: 401142, Best: 75 }, { StageKey: 402113, Best: 9 }, { StageKey: 402142, Best: 8 }, { StageKey: 999999, Best: 1 }] },
+ heroSaveDatas: [{ heroKey: 101, equippedItemIds: ['900', 0, 0, 0, 0, 0, 0, 0, 0, 0] }],
+ stashSaveDatas: [], inventorySaveDatas: [{ Index: 0, ItemUniqueId: '901', IsUnlock: true, Quantity: 1 }],
+ remakeTradingStashSaveDatas: [{ Index: 0, ItemUniqueId: '902', IsUnLock: true, Quantity: 1 }],
+ materialStashSaveDatas: [{ ItemKey: mk, ItemUniqueId: '910', Quantity: 7 }, { ItemKey: mk, ItemUniqueId: 0, Quantity: 0 }, { ItemKey: mk + 0, ItemUniqueId: '911', Quantity: 3 }],
+ relicEquipSaveData: { ReliquarySlots: [{ ReliquaryUid: '920', RelicUids: ['921', '922', 0] }] },
+ itemSaveDatas: [{ ItemKey: gk, UniqueId: '900' }, { ItemKey: gk, UniqueId: '901' }, { ItemKey: gk, UniqueId: '902' }, { ItemKey: mk, UniqueId: '910' }, { ItemKey: mk, UniqueId: '911' }, { ItemKey: mk, UniqueId: '912', Quantity: 2 },
+ { ItemKey: 794032, UniqueId: '920' }, { ItemKey: 734001, UniqueId: '921' }, { ItemKey: 744001, UniqueId: '922' }],
+};
+const inv14 = E.inventory(psd14), locOf = u => (inv14.find(i => i.uid === u) || {}).loc;
+ok(locOf('900') === 'equipped' && locOf('901') === 'inventory' && locOf('902') === 'trading', 'equipped / backpack / new trading stash (remakeTradingStashSaveDatas) resolve');
+ok(locOf('910') === 'material' && (inv14.find(i => i.uid === '910') || {}).qty === 7, 'material-stash items resolve with the stack size from the stash row');
+ok(locOf('920') === 'relic' && locOf('921') === 'relic', 'slotted reliquaries and relics resolve as "relic", not loose');
+ok(locOf('912') === 'loose', 'a material outside every container stays loose');
+const mc14 = E.materialCounts(psd14);
+ok(mc14[mk] === 7 + 3 + 2, 'material counts = stash stacks (7 + 3, empty row ignored) + outside instances by Quantity (2), no double count');
+ok(E.storageGrid(psd14, 'trading').length === 1, 'the trading grid falls back to remakeTradingStashSaveDatas');
+const dp = E.dungeonProgress(psd14);
+const sanct = dp.find(d => d.id === 'sanctuary'), smelt = dp.find(d => d.id === 'smelter');
+ok(sanct.rows.map(r => r.cleared).join() === '3,3,0,2' && smelt.rows.map(r => r.cleared).join() === '3,0,0,2', 'cleared tiers per difficulty come from the save');
+ok(sanct.rows[3].best[0] === 100 && sanct.rows[3].best[1] === 75 && smelt.rows[0].best[2] === 9 && smelt.rows[3].best[1] === 8, 'best records decode as 40<dungeon>1<difficulty><tier>');
+ok(sanct.next.difficulty === 'TORMENT' && sanct.next.tier === 3, 'next goal continues on the highest difficulty with progress (Torment T3), even with Hell skipped');
+const dpFull = E.dungeonProgress({ commonSaveData: { materialDungeonClearedTier: [3, 0, 0, 0], goldDungeonClearedTier: [0, 0, 0, 0] } });
+ok(dpFull[0].next.difficulty === 'NIGHTMARE' && dpFull[0].next.tier === 1 && dpFull[1].next.difficulty === 'NORMAL', 'a fully cleared difficulty moves the goal to the next one; nothing cleared starts at Normal T1');
+ok(E.dungeonProgress(psd) === null, 'a pre-1.4.0 save has no dungeon data');
+const bi = E.backupInfo(psd14);
+ok(bi.saved > bi.rolling && bi.rolling > bi.daily && Math.abs((bi.saved - bi.daily) / 3600e3 - 9.4) < 0.1, 'backup times convert from .NET ticks (daily backup 9.4 h before the last save)');
+const relS = E.relicSummary(psd14);
+ok(relS.length === 1 && relS[0].reliquary === 794032 && relS[0].relics.join() === '734001,744001', 'relic summary lists the reliquary and its slotted relics by template key');
+
 console.log('\n-- power delta (gear) --');
 const rangerSave = psd.heroSaveDatas.find(h => h.heroKey === 201);
 const d = E.powerDelta(rangerSave, psd, 0, 314141);

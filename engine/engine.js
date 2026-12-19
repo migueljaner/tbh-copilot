@@ -860,6 +860,12 @@
  }
  const mark = (rows, name) => { for (const r of rows || []) { const u = r.ItemUniqueId; if (u && u !== '0' && u !== 0 && !loc[String(u)]) { loc[String(u)] = name; slotOf[String(u)] = r.Index; } } };
  mark(psd.stashSaveDatas, 'stash'); mark(psd.inventorySaveDatas, 'inventory'); mark(psd.tradingStashSaveDatas, 'trading');
+ // 1.4.0 containers: the trading stash was replaced by remakeTradingStashSaveDatas, materials
+ // live in their own stash (with the stack size on the stash row), and relics sit in reliquaries.
+ mark(psd.remakeTradingStashSaveDatas, 'trading');
+ const stackOf = {};
+ for (const r of psd.materialStashSaveDatas || []) { const u = r.ItemUniqueId; if (u && u !== '0' && u !== 0 && (r.Quantity || 0) > 0) { if (!loc[String(u)]) loc[String(u)] = 'material'; stackOf[String(u)] = r.Quantity; } }
+ for (const u of relicUids(psd)) if (!loc[u]) loc[u] = 'relic';
  const items = [];
  for (const it of psd.itemSaveDatas || []) {
  // some gear instances carry a 9-digit ItemKey = <6-digit template>*1000 + a 900 variant suffix the item DB doesn't list; fall back to the base template so name/grade/type/icon resolve instead of a bare "#<key>" with a broken icon.
@@ -874,9 +880,89 @@
  level: idb.lvl != null ? idb.lvl : null, type: idb.type || null, gt: idb.gt || null,
  icon: idb.icon || null, loc: loc[u] || 'loose', slot: slotOf[u] != null ? slotOf[u] : null,
  hero: heroOf[u] != null ? heroOf[u] : null, enchants, blocked: !!it.IsBlocked, chaotic: !!it.IsChaotic,
+ qty: stackOf[u] || it.Quantity || 1,
  });
  }
  return items;
+ }
+
+ // Every relic and reliquary uid currently slotted (1.3.0+ relicEquipSaveData).
+ function relicUids(psd) {
+ const out = [];
+ for (const sl of ((psd && psd.relicEquipSaveData) || {}).ReliquarySlots || []) {
+ if (sl.ReliquaryUid && sl.ReliquaryUid !== '0') out.push(String(sl.ReliquaryUid));
+ for (const r of sl.RelicUids || []) if (r && r !== '0') out.push(String(r));
+ }
+ return out;
+ }
+
+ // Owned quantity per material template key. Since 1.4.0 most materials sit in the material
+ // stash, whose rows carry the stack size (Quantity); a row with Quantity 0 is an empty slot.
+ // Materials elsewhere (backpack, stash) still count their own Quantity, or 1. Each instance
+ // is counted once, so a stash row whose uid is also an itemSaveDatas entry isn't doubled.
+ function materialCounts(psd, isMaterial) {
+ isMaterial = isMaterial || (k => { const i = DB.items[String(k)]; return !!(i && i.type === 'MATERIAL'); });
+ const counts = {}, seen = new Set();
+ for (const r of (psd && psd.materialStashSaveDatas) || []) {
+ const q = r.Quantity || 0; if (q <= 0 || !r.ItemKey) continue;
+ counts[r.ItemKey] = (counts[r.ItemKey] || 0) + q;
+ if (r.ItemUniqueId && r.ItemUniqueId !== '0') seen.add(String(r.ItemUniqueId));
+ }
+ for (const it of (psd && psd.itemSaveDatas) || []) {
+ if (seen.has(String(it.UniqueId)) || !isMaterial(it.ItemKey)) continue;
+ counts[it.ItemKey] = (counts[it.ItemKey] || 0) + (it.Quantity || 1);
+ }
+ return counts;
+ }
+
+ // ── dungeons (1.4.0): Resource Sanctuary + Gold Smelter ──────────────────
+ // commonSaveData.materialDungeonClearedTier / goldDungeonClearedTier hold the highest tier
+ // (0-3) cleared per difficulty [Normal, Nightmare, Hell, Torment]. extraDungeonBestRecords
+ // holds the best run per stage, keyed 40<dungeon><1><difficulty><tier> (401123 = Sanctuary,
+ // Nightmare, tier 3). Sanctuary "Best" is the % of the Ore Golem's HP removed (chest
+ // thresholds 10-100%), Smelter "Best" is goblin waves defeated.
+ const DUNGEONS = [{ id: 'sanctuary', code: 1, tiersKey: 'materialDungeonClearedTier' }, { id: 'smelter', code: 2, tiersKey: 'goldDungeonClearedTier' }];
+ const DIFF_ORDER = ['NORMAL', 'NIGHTMARE', 'HELL', 'TORMENT'];
+ function dungeonProgress(psd) {
+ const cs = (psd && psd.commonSaveData) || {};
+ if (!Array.isArray(cs.materialDungeonClearedTier) && !Array.isArray(cs.goldDungeonClearedTier)) return null;
+ const best = {};
+ for (const r of cs.extraDungeonBestRecords || []) {
+ const k = String(r.StageKey || ''); if (!/^40\d1\d\d$/.test(k)) continue;
+ const d = +k[2], diff = +k[4], tier = +k[5];
+ ((best[d] = best[d] || {})[diff] = best[d][diff] || {})[tier] = r.Best;
+ }
+ return DUNGEONS.map(D => {
+ const tiers = Array.isArray(cs[D.tiersKey]) ? cs[D.tiersKey] : [];
+ const rows = DIFF_ORDER.map((diff, i) => {
+ const cleared = Math.max(0, Math.min(3, +tiers[i] || 0)), b = (best[D.code] || {})[i + 1] || {};
+ return { difficulty: diff, cleared, best: [1, 2, 3].map(t => b[t] != null ? b[t] : null) };
+ });
+ // next goal: continue on the highest difficulty you've cleared anything in (players skip
+ // difficulties, e.g. Torment before Hell); once all three tiers are done, the next difficulty
+ let next = null, top = -1;
+ rows.forEach((r, i) => { if (r.cleared > 0) top = i; });
+ if (top < 0) next = { difficulty: rows[0].difficulty, tier: 1 };
+ else if (rows[top].cleared < 3) next = { difficulty: rows[top].difficulty, tier: rows[top].cleared + 1 };
+ else if (top + 1 < rows.length) next = { difficulty: rows[top + 1].difficulty, tier: 1 };
+ return { id: D.id, rows, next };
+ });
+ }
+
+ // .NET ticks (commonSaveData.*Time) → unix ms; null when missing.
+ function ticksToMs(t) { const n = Number(t); return n > 0 ? Math.round((n / 1e7 - 62135596800) * 1000) : null; }
+ function backupInfo(psd) {
+ const cs = (psd && psd.commonSaveData) || {};
+ return { saved: ticksToMs(cs.lastSavedTime), daily: ticksToMs(cs.LastDailyBackUpTime), rolling: ticksToMs(cs.LastRollingBackUpTime) };
+ }
+
+ // Slotted reliquaries and their relics as template keys (names/stats aren't in the bundled data).
+ function relicSummary(psd) {
+ const keyOf = {}; for (const it of (psd && psd.itemSaveDatas) || []) keyOf[String(it.UniqueId)] = it.ItemKey;
+ return (((psd && psd.relicEquipSaveData) || {}).ReliquarySlots || []).filter(sl => sl.ReliquaryUid && sl.ReliquaryUid !== '0').map(sl => ({
+ reliquary: keyOf[String(sl.ReliquaryUid)] || null,
+ relics: (sl.RelicUids || []).filter(r => r && r !== '0').map(r => keyOf[String(r)] || null),
+ }));
  }
 
  // the raw slot grid of a storage container (stash / backpack / trading), in Index order,
@@ -884,7 +970,7 @@
  // (The grid's column count is NOT in the game data — only the slot Index is, which is exact.)
  const STORAGE_KEY = { stash: 'stashSaveDatas', inventory: 'inventorySaveDatas', trading: 'tradingStashSaveDatas' };
  function storageGrid(psd, which) {
- const rows = psd[STORAGE_KEY[which]] || [];
+ const rows = psd[STORAGE_KEY[which]] || (which === 'trading' ? psd.remakeTradingStashSaveDatas : null) || [];
  return rows.slice().sort((a, b) => a.Index - b.Index).map(s => {
  const u = s.ItemUniqueId, has = u && u !== '0' && u !== 0;
  return { slot: s.Index, locked: !(s.IsUnLock || s.IsUnlock), uid: has ? String(u) : null };
@@ -1015,7 +1101,7 @@
  collect, aggregate, dps, ehp, power, mitigation,
  runeContrib, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,
- bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, difficultyOf, chestDrop, CHEST_DROP_COOLDOWN, unknownItems, versionInTitle, latestPatch, pushPricePoint, priceTrend, buildSnapshot, validSnapshot, inventory, storageGrid,
+ bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, difficultyOf, chestDrop, CHEST_DROP_COOLDOWN, unknownItems, versionInTitle, latestPatch, pushPricePoint, priceTrend, buildSnapshot, validSnapshot, relicUids, materialCounts, dungeonProgress, ticksToMs, backupInfo, relicSummary, inventory, storageGrid,
  OFFLINE_RUNES: { gold: OFFLINE_GOLD_RUNES, exp: OFFLINE_EXP_RUNES, unlock: OFFLINE_UNLOCK_RUNE } };
  g.TBHEngine = API;
  if (typeof module !== 'undefined' && module.exports) module.exports = API;
