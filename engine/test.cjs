@@ -439,6 +439,52 @@ const bd = chk({ BasicDps: String(m201.dpsForms.bonuses) }).dps;
 ok(bd.f === 'bonuses' && bd.match, 'the typed basic-attack DPS is matched to the formula it agrees with');
 ok(E.statusCheck(psd, { 201: { sig: 'old', v: { MaxHp: '1' } } })[201].stale && !same.stale, 'figures typed for another build are marked stale');
 
+console.log('\n-- Lost gear rolled stats --');
+const h201 = psd.heroSaveDatas.find(h => h.heroKey === 201), it201 = psd.itemSaveDatas.find(i => i.UniqueId === h201.equippedItemIds[0]);
+const lostBow = pick(i => i.lo && i.gt === 'BOW')[0], wearing = item => Object.assign({}, psd, { itemSaveDatas: psd.itemSaveDatas.map(i => i === it201 ? Object.assign({}, i, item) : i) });
+const rolledA = wearing({ ItemKey: lostBow, InherentStats: [{ StatType: 5, ModType: 0, Value: 1000 }] }), rolledB = wearing({ ItemKey: lostBow, InherentStats: [{ StatType: 5, ModType: 0, Value: 3000 }] });
+const hpA = heroBy(rolledA, 201).contrib.MaxHp.FLAT, hpB = heroBy(rolledB, 201).contrib.MaxHp.FLAT;
+ok(hpA.includes(1000) && hpB.includes(3000) && !heroBy(rolledA, 201).contrib.MaxHp.FLAT.includes(3000), 'equipped Lost gear counts the stats stored on the item');
+const bare = E.powerDelta(h201, rolledA, 0, null);
+ok(near(bare.next.ehp, E.powerDelta(h201, rolledB, 0, null).next.ehp), 'taking it off removes exactly those stats');
+
+console.log('\n-- upgrade finder --');
+const odds1 = E.lootOdds(E.DB.boxLoot[String(E.DB.stageChest[4301][0])], new Set()), oddsD = E.lootOdds(E.DB.boxLoot[String(E.DB.stageChest[4301][0])], new Set([501, 601]));
+const total = o => Object.values(o).reduce((x, y) => x + y, 0);
+ok(total(odds1) > 0.5 && total(odds1) <= 1.0001 && total(oddsD) <= 1.0001, 'gear odds of a chest add up to at most 100%');
+ok(!Object.keys(odds1).some(k => E.DB.items[k].gt === 'CROSSBOW') && Object.keys(oddsD).some(k => E.DB.items[k].gt === 'CROSSBOW'), 'DLC hero gear only drops for players who own the hero');
+const gShare = g => Object.keys(odds1).filter(k => E.DB.items[k].grade === g).reduce((x, k) => x + odds1[k], 0) * 100;
+const gTab = E.DB.chestLoot[String(E.DB.stageChest[4301][0])].g; // this table counts materials as well
+ok(Math.abs(gShare('ARCANA') - 0.05789) < 1e-4 && Math.abs(gShare('BEYOND') - gTab.BEYOND) < 1e-4 && E.DB.grades.every(g => gShare(g) <= (gTab[g] || 0) + 1e-3), 'per-item odds match the game (Arcana gear 0.058%) and fit inside the grade table');
+const fin = E.upgradeFinder(psd, r.farm, null);
+ok(fin.slots.length > 0 && fin.slots.every(x => x.gains.every(g => E.DB.items[g.key].lvl <= psd.heroSaveDatas.find(h => h.heroKey === x.heroKey).HeroLevel)), 'never suggests gear above the hero level, which the game refuses');
+ok(fin.slots.every(x => x.gains.every(g => !E.DB.items[g.key].lg && !E.DB.items[g.key].lo && g.gain >= 0.01 && g.key !== x.current)), 'no retired or Lost templates, nothing under 1%, never the worn item');
+const s0 = fin.slots.find(x => x.heroKey === 201 && x.gains.length), g0 = s0.gains[0];
+ok(near(g0.gain, E.powerDelta(h201, psd, s0.slot, g0.key).dPower / heroBy(psd, 201).power, 1e-3), 'gains match the gear comparator');
+const withOwn = Object.assign({}, psd, { itemSaveDatas: psd.itemSaveDatas.concat([{ ItemKey: g0.key, UniqueId: '55501', EnchantData: [] }]) });
+const so = E.upgradeFinder(withOwn, r.farm, null).slots.find(x => x.heroKey === 201 && x.slot === s0.slot);
+ok(so.owned && so.owned.key === g0.key && E.upgradeFinder(withOwn, r.farm, null).slots[0].owned, 'an upgrade already in the bag is found and listed first');
+ok(E.gearAdvisor(withOwn).swaps.some(x => x.heroKey === 201 && x.slot === s0.slot), 'the gear advisor agrees');
+const trad = s0.gains.find(g => !E.DB.items[g.key].nt);
+const priced = E.upgradeFinder(psd, r.farm, null, { priceOf: k => k === trad.key ? 0.5 : null }).slots.find(x => x.heroKey === 201 && x.slot === s0.slot);
+ok(trad && priced.market && priced.market.key === trad.key && s0.toPrice.includes(trad.key) && !priced.toPrice.length, 'market offers use known prices; unknown ones are listed to check');
+const fs0 = fin.slots.find(x => x.farm);
+ok(fs0 && r.farm.all.some(x => x.cleared && String(x.key) === fs0.farm.key) && fs0.farm.hours > 0, 'farm advice points to a cleared stage with a time');
+ok(fin.slots.every(x => !x.boss || +x.boss.key <= psd.commonSaveData.maxCompletedStage), 'only act bosses already reached are suggested');
+
+console.log('\n-- backup of the page data --');
+const store = { tbh_favgear: '[300001,300002]', tbh_alerts: '{"300001":1.5}', tbh_records: '{"1101":40,"1102":50}', tbh_progress: JSON.stringify([{ t: D0, gold: 1 }]), tbh_theme: 'light', tbh_prices: '{"x":1}', tbh_news: '{}', tbh_statuscal: '{"on":true,"h":{"201":{"sig":"a","v":{"MaxHp":"4.841"}}}}', other: 'x' };
+const bk = E.makeBackup(store, 5), back = E.cleanBackup(JSON.parse(JSON.stringify(bk)));
+ok(back && JSON.stringify(Object.keys(back).sort()) === JSON.stringify(['tbh_alerts', 'tbh_favgear', 'tbh_progress', 'tbh_records', 'tbh_statuscal', 'tbh_theme']), 'personal data is saved; caches and foreign keys are not');
+const restored = E.mergeBackup({}, back);
+ok(restored.tbh_favgear === store.tbh_favgear && restored.tbh_alerts === store.tbh_alerts && restored.tbh_theme === 'light' && JSON.parse(restored.tbh_statuscal).h[201].v.MaxHp === '4.841', 'restoring into an empty browser gives everything back');
+const mg = E.mergeBackup({ tbh_favgear: '[300003]', tbh_records: '{"1101":35,"1103":9}', tbh_alerts: '{"300001":9}', tbh_progress: JSON.stringify([{ t: D0 + 3 * 86400e3, gold: 7 }]), tbh_theme: 'dark' }, back);
+ok(JSON.parse(mg.tbh_favgear).sort().join() === '300001,300002,300003' && JSON.parse(mg.tbh_progress).length === 2, 'lists and history are united');
+ok(JSON.stringify(JSON.parse(mg.tbh_records)) === '{"1101":35,"1102":50,"1103":9}' && JSON.parse(mg.tbh_alerts)[300001] === 9 && mg.tbh_theme === 'dark', 'best records win; current alerts and settings stay');
+ok(E.cleanBackup(null) === null && E.cleanBackup({ app: 'x', v: 1, data: {} }) === null && E.cleanBackup({ app: 'tbh-copilot', v: 1, data: { foo: 1 } }) === null, 'other files are refused');
+const evil = E.cleanBackup(JSON.parse('{"app":"tbh-copilot","v":1,"data":{"tbh_records":{"<img src=x onerror=alert(1)>":5,"1101":"<b>","1102":40,"__proto__":{"a":1}},"tbh_sellslots":[{"id":"a","name":"<img src=x>","dname":"<script>","listedAt":5}],"tbh_favgear":["<b>",300001],"tbh_theme":"<b>","tbh_alerts":{"1":1e99}}}'));
+ok(JSON.stringify(evil.tbh_records) === '{"1102":40}' && !/[<>]/.test(JSON.stringify(evil)) && evil.tbh_theme === undefined && JSON.stringify(evil.tbh_alerts) === '{}', 'markup, wrong types and absurd values in a file are dropped');
+
 console.log('\n-- power delta (gear) --');
 const rangerSave = psd.heroSaveDatas.find(h => h.heroKey === 201);
 const d = E.powerDelta(rangerSave, psd, 0, 314141);

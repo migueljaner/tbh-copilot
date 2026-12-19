@@ -422,6 +422,54 @@ for s in STAGES:
                         'loot': [[g, round(p, 2)] for g, p in grade_odds(s['BossDropItemKey'])],
                         'deepLoot': [[g, round(p, 2)] for g, p in grade_odds(deep['BossDropItemKey'])]})
 
+# ── exact gear odds: loot[dropKey] = [[group index, weight, DLC hero]], weights per 10 million of the
+# rows everyone rolls (hero rows add to the pool only for players who own that hero). lootGroups holds
+# the obtainable gear of each group and the group's full size. ──
+DB['loot'], DB['lootGroups'], g_index = {}, [], {}
+
+
+def add_loot(dk):
+    if dk in DB['loot']:
+        return
+    base = sum(n0(d['Weight']) for d in drops[dk] if not n0(d['HeroKeyCondition']))
+    out = []
+    for d in drops[dk]:
+        rk = d['RewardKey']
+        keys = g2i.get(rk) or ([int(rk)] if rk in ITEMS else [])
+        gear = [k for k in keys if DB['items'][str(k)]['type'] == 'GEAR' and not DB['items'][str(k)].get('lg')]
+        w = round(n0(d['Weight']) / base * 1e7)
+        if not gear or not w:
+            continue
+        if rk not in g_index:
+            g_index[rk] = len(DB['lootGroups'])
+            DB['lootGroups'].append([len(keys), gear])
+        out.append([g_index[rk], w] + ([n0(d['HeroKeyCondition'])] if n0(d['HeroKeyCondition']) else []))
+    DB['loot'][dk] = out
+    DB['lootCond'][dk] = {h: round(sum(n0(d['Weight']) for d in drops[dk] if d['HeroKeyCondition'] == h) / base * 1e7) for h in {d['HeroKeyCondition'] for d in drops[dk] if n0(d['HeroKeyCondition'])}}
+
+
+DB['lootCond'], DB['boxLoot'], DB['synthLoot'] = {}, {}, {}
+for a, _, b, _ in DB['stageChest'].values():
+    for box in (str(a), str(b)):
+        DB['boxLoot'][box] = ITEMS[box]['DropKey']
+        add_loot(ITEMS[box]['DropKey'])
+for r in T['CraftingRecipeInfoData']:
+    if r['CraftingRecipeKey'] in DB['craft']:
+        DB['craft'][r['CraftingRecipeKey']]['k'] = r['DropKey']
+        add_loot(r['DropKey'])
+for r in T['SynthesisDropInfoData']:
+    if r['ItemSynthesisType'] in ('Gear', 'Accessory'):
+        DB['synthLoot'][f"{r['ItemSynthesisType']}:{r['ItemLevel']}:{r['GRADE']}"] = r['DropKey']
+        add_loot(r['DropKey'])
+# act bosses: [chest, [soulstone keys that open the fight]]
+DB['bossChest'] = {}
+for s in STAGES:
+    if s['STAGETYPE'] == 'ACTBOSS':
+        DB['bossChest'][s['StageKey']] = [int(s['BossDropItemKey']), [int(x) for x in s['SoulstoneItemKey'].split()]]
+        DB['boxLoot'][s['BossDropItemKey']] = ITEMS[s['BossDropItemKey']]['DropKey']
+        add_loot(ITEMS[s['BossDropItemKey']]['DropKey'])
+DB['craftCube'] = {r['RecipeTier']: num(r['UnlockCubeLevel']) for r in T['CubeSubRecipeInfoData'] if r['RECIPETYPE'] == 'CRAFTING'}
+
 # ── names. Gear names double as Steam market names, so they stay English. ──
 gearnames = {k: EN[i['NameKey']] for k, i in ITEMS.items() if DB['items'][k]['type'] == 'GEAR' and i['NameKey'] in EN}
 itemnames = {}

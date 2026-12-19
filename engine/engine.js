@@ -62,14 +62,17 @@
  return out;
  }
 
- function gearStatLines(gearKey) {
+ // item = the save's instance, when there is one: Lost gear stores its own rolled inherent stats
+ function gearStatLines(gearKey, item) {
  const gr = DB.gear[gearKey]; if (!gr) return [];
  const idb = DB.items[gearKey];
  const gt = idb ? DB.gearTypes[idb.gt] : null;
  const out = [];
  if (gt && gt.b1s && gr.b1 != null) out.push([gt.b1s, gt.b1m, gr.b1]);
  if (gt && gt.b2s && gr.b2 != null) out.push([gt.b2s, gt.b2m, gr.b2]);
- for (const [st, mt, v] of gr.inh || []) out.push([st, mt, v]);
+ const rolled = item && Array.isArray(item.InherentStats) ? item.InherentStats.filter(i => i && i.Value && STAT_TYPES[i.StatType]) : [];
+ if (rolled.length) for (const i of rolled) out.push([STAT_TYPES[i.StatType], MOD_TYPES[i.ModType] || 'FLAT', i.Value]);
+ else for (const [st, mt, v] of gr.inh || []) out.push([st, mt, v]);
  return out;
  }
 
@@ -82,7 +85,7 @@
  for (const uid of heroSave.equippedItemIds || []) {
  if (!uid) continue;
  const si = ism[uid]; if (!si) continue;
- for (const [st, mt, v] of gearStatLines(si.ItemKey)) add(st, mt, v);
+ for (const [st, mt, v] of gearStatLines(si.ItemKey, si)) add(st, mt, v);
 
  for (const e of si.EnchantData || []) {
  if (e && e.StatModKey) { const sm = DB.statMods[`${e.StatModKey}:${e.Tier}`]; if (sm) add(sm.st, sm.mt, e.Value || 0); }
@@ -106,7 +109,7 @@
 
  // Reliquaries store their rolled stats as the game's own StatType / ModType enum numbers.
  const STAT_TYPES = { 1: 'AttackDamage', 2: 'AttackSpeed', 3: 'CriticalChance', 4: 'CriticalDamage', 5: 'MaxHp', 6: 'Armor', 7: 'MovementSpeed',
- 8: 'AreaOfEffect', 10: 'CooldownReduction', 12: 'FireResistance', 13: 'ColdResistance', 14: 'LightningResistance', 15: 'ChaosResistance',
+ 8: 'AreaOfEffect', 9: 'BaseAttackCountReduction', 18: 'MaxDodgeChance', 19: 'MaxBlockChance', 59: 'AddAllSkillLevel', 10: 'CooldownReduction', 12: 'FireResistance', 13: 'ColdResistance', 14: 'LightningResistance', 15: 'ChaosResistance',
  16: 'DodgeChance', 17: 'BlockChance', 20: 'Multistrike', 21: 'HpLeech', 22: 'ProjectileCount', 23: 'HpRegenPerSec', 24: 'PhysicalDamagePercent',
  25: 'FireDamagePercent', 26: 'ColdDamagePercent', 27: 'LightningDamagePercent', 28: 'ChaosDamagePercent', 33: 'AddHpPerHit', 34: 'DamageReduction',
  40: 'DamageAbsorption', 47: 'IncreaseExpAmount', 49: 'CastSpeed', 50: 'SkillHealIncrease', 51: 'SkillDurationIncrease', 52: 'AllElementalResistance',
@@ -232,19 +235,21 @@
  delivery, contrib: c, stageLevel };
  }
 
- function powerDelta(heroSave, psd, slot, newGearKey, runeStats, stageLevel) {
+ function powerDelta(heroSave, psd, slot, newGearKey, runeStats, stageLevel, known) {
  stageLevel = stageLevel || refStageLevel(psd);
  const dmg = refDamage(psd), delivery = deliveryOf(heroSave.heroKey);
  runeStats = runeStats || runeContrib(psd);
- const base = heroStats(heroSave, psd, runeStats, stageLevel);
- const ism = itemSaveMap(psd);
+ // known = { base, ism }: lets a caller comparing many items for one hero compute them once
+ const base = known ? known.base : heroStats(heroSave, psd, runeStats, stageLevel);
+ const ism = known ? known.ism : itemSaveMap(psd);
  const oldUid = (heroSave.equippedItemIds || [])[slot];
  const oldKey = oldUid ? (ism[oldUid] || {}).ItemKey : null;
 
  const c = {}; for (const [st, mods] of Object.entries(base.contrib)) { c[st] = {}; for (const [mt, arr] of Object.entries(mods)) c[st][mt] = arr.slice(); }
  const rm = (st, mt, v) => { if (c[st] && c[st][mt]) { const i = c[st][mt].indexOf(v); if (i >= 0) c[st][mt].splice(i, 1); } };
- if (oldKey) for (const [st, mt, v] of gearStatLines(oldKey)) rm(st, mt, v);
- if (newGearKey) for (const [st, mt, v] of gearStatLines(newGearKey)) { (c[st] = c[st]||{})[mt] = (c[st][mt]||[]); c[st][mt].push(v); }
+ if (oldKey) for (const [st, mt, v] of gearStatLines(oldKey, ism[oldUid])) rm(st, mt, v);
+ const newItem = newGearKey && typeof newGearKey === 'object' ? newGearKey : null; // a key, or an owned instance
+ if (newGearKey) for (const [st, mt, v] of gearStatLines(newItem ? newItem.ItemKey : newGearKey, newItem)) { (c[st] = c[st]||{})[mt] = (c[st][mt]||[]); c[st][mt].push(v); }
  const s2 = aggregate(c);
  const next = { dps: effDpsOf(heroSave, psd, s2, delivery), ehp: ehp(s2, stageLevel, dmg, mitigCap(heroSave.heroKey)), power: effPower(heroSave, psd, s2, stageLevel, dmg, delivery) };
  return { base: { dps: base.dps, ehp: base.ehp, power: base.power },
@@ -586,23 +591,23 @@
 
  const cands = [];
  for (const it of psd.itemSaveDatas||[]) {
- const idb = DB.items[it.ItemKey]; if (!idb || idb.gt !== gt) continue;
+ const idb = DB.items[it.ItemKey]; if (!idb || idb.gt !== gt || idb.lvl > (hs.HeroLevel || 1)) continue; // the game won't equip gear above the hero's level
  if (it.UniqueId !== curUid && equippedUids.has(it.UniqueId)) continue;
- cands.push(it.ItemKey);
+ cands.push(it);
  }
 
  let best = { key: curKey, dPower: 0 };
- for (const ck of cands) {
- if (ck === curKey) continue;
- const d = powerDelta(hs, psd, slot, ck, rstats, stageLevel);
- if (d.dPower > best.dPower + 1e-6) best = { key: ck, dPower: d.dPower, detail: d };
+ for (const it of cands) {
+ const ck = it.ItemKey; if (it.UniqueId === curUid) continue;
+ const d = powerDelta(hs, psd, slot, it, rstats, stageLevel);
+ if (d.dPower > best.dPower + 1e-6) best = { key: ck, uid: it.UniqueId, dPower: d.dPower, detail: d };
  }
  result.push({
  heroKey: hk, slot, gearType: gt,
  current: curKey ? decodeItem(curKey) : null,
- best: best.key && best.key !== curKey ? Object.assign(decodeItem(best.key), { dPower: best.dPower }) : null,
+ best: best.uid ? Object.assign(decodeItem(best.key), { dPower: best.dPower }) : null,
  empty: !curKey,
- worth: !!(best.key && best.key !== curKey && best.dPower > 0),
+ worth: !!(best.uid && best.dPower > 0),
  });
  }
  }
@@ -1217,6 +1222,127 @@
  totals: { money: sum('sell', r => r.net * r.qty), gold: Math.round(sum('alchemy', r => r.gold * r.qty)), synths: synths.reduce((a, x) => a + x.times, 0) } };
  }
 
+ // ── Upgrade finder ─────────────────────────────────────────────────────────
+ // Odds of each gear item in a drop table, for a player who owns the given DLC heroes.
+ const ownedHeroes = psd => new Set((psd.heroSaveDatas || []).filter(h => h.IsUnLock !== false).map(h => h.heroKey));
+ function lootOdds(dropKey, owned) {
+ const rows = DB.loot[String(dropKey)], out = {}; if (!rows) return out;
+ const cond = DB.lootCond[String(dropKey)] || {}; let total = 1e7;
+ for (const h in cond) if (owned.has(+h)) total += cond[h];
+ for (const [g, w, h] of rows) { if (h && !owned.has(h)) continue; const [size, keys] = DB.lootGroups[g]; for (const k of keys) out[k] = (out[k] || 0) + w / total / size; }
+ return out;
+ }
+ const MIN_GAIN = 0.01; // ignore gains under 1% of the hero's power: below the model's own noise
+ // For every slot of the party: what would improve it and the ways to get it. Gains compare base and
+ // inherent stats only, with the enchantments now on the slot kept as they are; unique effects and
+ // Lost gear (stats rolled per item) can't be valued. opts.priceOf(key): number, null = not listed,
+ // undefined = unknown.
+ function upgradeFinder(psd, farm, plague, opts) {
+ opts = Object.assign({ priceOf: () => undefined }, opts);
+ const hsm = heroSaveMap(psd), ism = itemSaveMap(psd), rstats = runeContrib(psd), sl = refStageLevel(psd), owned = ownedHeroes(psd), slots = [];
+ const byType = {}; for (const k in DB.items) { const i = DB.items[k]; if (i.type === 'GEAR' && !i.lg && !i.lo) (byType[i.gt] = byType[i.gt] || []).push(+k); }
+ const worn = new Set(); for (const h of psd.heroSaveDatas || []) for (const u of h.equippedItemIds || []) if (u) worn.add(String(u));
+ const bag = (psd.itemSaveDatas || []).filter(it => !worn.has(String(it.UniqueId)) && (DB.items[it.ItemKey] || {}).type === 'GEAR');
+ const bestGain = {}; // item → best relative gain anywhere in the party
+ for (const hk of party(psd)) {
+ const hs = hsm[hk]; if (!hs) continue; const known = { base: heroStats(hs, psd, rstats, sl), ism }, pw = known.base.power || 1;
+ for (let slot = 0; slot < 10; slot++) {
+ const gt = slotGearType(hk, slot); if (!gt) continue;
+ const cur = (ism[(hs.equippedItemIds || [])[slot]] || {}).ItemKey || null, gains = [];
+ for (const k of byType[gt] || []) {
+ if (k === cur || DB.items[k].lvl > (hs.HeroLevel || 1)) continue;
+ const g = powerDelta(hs, psd, slot, k, rstats, sl, known).dPower / pw;
+ if (g >= MIN_GAIN) { gains.push({ key: k, gain: g }); if (!(bestGain[k] >= g)) bestGain[k] = g; }
+ }
+ gains.sort((a, b) => b.gain - a.gain);
+ let mine = null; for (const it of bag) { const i = DB.items[it.ItemKey]; if (i.gt !== gt || i.lvl > (hs.HeroLevel || 1)) continue; const g = powerDelta(hs, psd, slot, it, rstats, sl, known).dPower / pw; if (g >= MIN_GAIN && (!mine || g > mine.gain)) mine = { key: it.ItemKey, uid: String(it.UniqueId), gain: g }; }
+ if (gains.length || mine) slots.push({ heroKey: hk, slot, gt, current: cur, unique: !!(cur && (DB.gear[cur] || {}).uniq), gains, owned: mine });
+ }
+ }
+ // drops per hour of every item on every stage already cleared
+ const stages = [], oddsOf = {}, odds = box => (oddsOf[box] = oddsOf[box] || lootOdds(DB.boxLoot[String(box)], owned));
+ for (const r of [...((farm && farm.all) || []).filter(r => r.cleared), ...((plague && plague.rows) || []).filter(r => r.cleared)]) {
+ const c = DB.stageChest[String(r.key)], cr = chestRates(r.key, r.clearTime, rstats); if (!c || !cr) continue;
+ const a = odds(c[0]), b = odds(c[2]), rate = k => (a[k] || 0) * cr.normal + (b[k] || 0) * cr.boss;
+ let perHour = 0, score = 0; for (const k in bestGain) { const x = rate(k); perHour += x; score += x * bestGain[k]; } if (perHour > 0) stages.push({ key: String(r.key), perHour, score, gain: score / perHour, rate });
+ }
+ const craftRec = (psd.cubeRecipeSaveDatas || []).find(r => r.CubeKey === 600001), craftTier = craftRec ? Math.floor((craftRec.MaxUnlockRecipeKey % 1000) / 10) : 0, mats = materialCounts(psd);
+ const crafts = Object.values(DB.craft).filter(c => c.k && c.tier <= craftTier).map(c => ({ type: c.type, tier: c.tier, odds: lootOdds(c.k, owned), can: c.mats.length ? Math.min(...c.mats.map(([k, q]) => Math.floor((mats[k] || 0) / q))) : 0 }));
+ // act bosses already beaten; their chests are the main source of accessories. The save keeps the
+ // tradable and untradable soulstone apart (and some as "...900" variants): any of them opens the fight.
+ const maxI = DB.stageOrder.indexOf(Number((psd.commonSaveData || {}).maxCompletedStage)), stones = materialCounts(psd, () => true);
+ const bosses = Object.keys(DB.bossChest).filter(k => DB.stageOrder.indexOf(+k) <= maxI).map(k => ({ key: k, odds: odds(DB.bossChest[k][0]), have: DB.bossChest[k][1].reduce((a, x) => a + (stones[x] || 0) + (stones[x * 1000 + 900] || 0), 0) }));
+ const sum = (list, f) => list.reduce((a, x) => a + f(x), 0), avg = (list, f) => { const w = sum(list, f); return w > 0 ? sum(list, x => f(x) * x.gain) / w : 0; };
+ for (const s of slots) {
+ const own = s.owned;
+ const trade = s.gains.filter(g => !DB.items[g.key].nt).slice(0, 4).map(g => Object.assign({ price: opts.priceOf(g.key) }, g));
+ s.market = trade.find(g => g.price > 0) || null; s.toPrice = s.market ? [] : trade.filter(g => g.price === undefined).map(g => g.key);
+ let f = null; for (const st of stages) { const h = sum(s.gains, g => st.rate(g.key)); if (h > 0) { const gain = avg(s.gains, g => st.rate(g.key)), score = h * gain; if (!f || score > f.score) f = { key: st.key, hours: 1 / h, gain, score }; } } s.farm = f;
+ let c = null; for (const k of crafts) { const p = sum(s.gains, g => k.odds[g.key] || 0); if (p > 0 && (!c || (k.can > 0) - (c.can > 0) > 0 || ((k.can > 0) === (c.can > 0) && p > c.p))) c = { type: k.type, tier: k.tier, p, can: k.can, gain: avg(s.gains, g => k.odds[g.key] || 0) }; } s.craft = c;
+ let b = null; for (const x of bosses) { const p = sum(s.gains, g => x.odds[g.key] || 0); if (p > 0) { const gain = avg(s.gains, g => x.odds[g.key] || 0), score = p * gain; if (!b || (x.have > 0) - (b.have > 0) > 0 || ((x.have > 0) === (b.have > 0) && score > b.score)) b = { key: x.key, p, gain, have: x.have, score }; } } s.boss = b;
+ s.top = s.gains.length ? s.gains[0].gain : own.gain;
+ s.reach = Math.max(own ? own.gain : 0, s.market ? s.market.gain : 0, f ? f.gain : 0, c && c.can > 0 ? c.gain : 0, b && b.have > 0 ? b.gain : 0);
+ }
+ slots.sort((a, b) => (b.owned ? 1 : 0) - (a.owned ? 1 : 0) || b.reach - a.reach || b.top - a.top);
+ stages.sort((a, b) => b.score - a.score); // often and good, not just often
+ // chance that a synthesis the player can do right now gives something useful
+ const synths = cubePlan(psd, opts).groups.filter(g => g.times > 0 && g.levels.length).map(g => {
+ let p = 0; for (const [gr, x] of g.odds) for (const [lv, y] of g.levels) { const dk = DB.synthLoot[`${g.kind}:${lv}:${gr}`]; if (dk) { const o = lootOdds(dk, owned); for (const k in o) if (bestGain[k]) p += o[k] * x / 100 * y / 100; } }
+ return { kind: g.kind, grade: g.grade, times: g.times, p };
+ }).filter(x => x.p > 0);
+ return { slots, stages: stages.slice(0, 3).map(x => ({ key: x.key, perHour: x.perHour, gain: x.gain })), synths };
+ }
+
+ // ── Backup of the page's own data ──────────────────────────────────────────
+ // Everything the player would miss if the browser's storage were cleared. Caches (prices, news)
+ // are left out. cleanBackup() rebuilds each entry from scratch, so a damaged or hand-made file
+ // can only bring in values of the expected shape.
+ const num = (x, lo, hi) => typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi, BIG = 1e15;
+ const mapOf = (o, key, val) => { const r = {}; if (o && typeof o === 'object' && !Array.isArray(o)) for (const k of Object.keys(o).slice(0, 5000)) if (key.test(k) && k !== '__proto__') { const v = val(o[k]); if (v !== undefined) r[k] = v; } return r; };
+ const listOf = (a, val, max) => (Array.isArray(a) ? a.slice(-(max || 2000)).map(val).filter(x => x !== undefined) : []);
+ const numIn = (lo, hi) => x => (num(x, lo, hi) ? x : undefined), text = (x, n) => String(x == null ? '' : x).replace(/[<>&"'`]/g, '').slice(0, n), pair = p => (Array.isArray(p) && num(p[0], 1, BIG) && num(p[1], 0, BIG) ? [p[0], p[1]] : undefined), KEY = /^\d{1,9}$/;
+ const word = x => (/^[\w.-]{1,20}$/.test(String(x)) ? String(x) : undefined);
+ const BACKUP = {
+ tbh_favgear: a => listOf(a, x => (KEY.test(String(x)) ? +x : undefined)), tbh_rscart: a => listOf(a, x => (KEY.test(String(x)) ? String(x) : undefined)),
+ tbh_alerts: o => mapOf(o, KEY, numIn(0, 1e9)), tbh_records: o => mapOf(o, KEY, numIn(1, 1e5)), tbh_clearcal: o => mapOf(o, KEY, numIn(1, 1e5)),
+ tbh_clearmodel: o => mapOf(o, KEY, x => (x && num(x.hp, 1, BIG) && num(x.waves, 0, 1e4) && num(x.clearSec, 1, 1e5) ? { hp: x.hp, waves: x.waves, clearSec: x.clearSec } : undefined)),
+ tbh_progress: a => listOf(a, p => (p && num(p.t, 1, BIG) ? Object.fromEntries(['t', 'h', 'dps', 'ehp', 'gold', 'lvl', 'cube', 'stage', 'm'].filter(k => num(p[k], 0, BIG)).map(k => [k, p[k]])) : undefined), 400),
+ tbh_pricehist: o => mapOf(o, /^\d+\|[^<>"&]{1,120}$/, a => listOf(a, pair, 40)), tbh_worthhist: o => mapOf(o, /^\w{1,8}$/, a => listOf(a, pair, 60)),
+ tbh_statuscal: o => ({ on: !(o && o.on === false), h: mapOf(o && o.h, KEY, x => ({ sig: text(x && x.sig, 12), v: mapOf(x && x.v, /^[A-Za-z]{1,30}$/, y => text(y, 24)) })) }),
+ tbh_sellslots: a => (Array.isArray(a) ? a.slice(0, 20).map(s => (s && num(s.listedAt, 1, BIG) ? { id: text(s.id, 120), name: text(s.name, 80), dname: text(s.dname, 80), type: s.type === 'mat' ? 'mat' : 'gear', key: +s.key || 0, grade: text(s.grade, 20), listedAt: s.listedAt } : null)) : []),
+ };
+ const SETTINGS = ['tbh_loc', 'tbh_cur', 'tbh_theme', 'tbh_farmhz', 'tbh_farmsort', 'tbh_sellonly', 'tbh_chestvol', 'tbh_cubetier', 'tbh_dispmin', 'tbh_dispgoal'];
+ // raw: { storageKey: string } as read from localStorage
+ function makeBackup(raw, now) {
+ const data = {}; for (const k in BACKUP) if (raw[k] != null) { try { data[k] = BACKUP[k](JSON.parse(raw[k])); } catch (e) { /* unreadable entry: nothing to save */ } }
+ for (const k of SETTINGS) if (raw[k] != null && word(raw[k]) !== undefined) data[k] = word(raw[k]);
+ return { app: 'tbh-copilot', v: 1, at: now, data };
+ }
+ function cleanBackup(o) {
+ if (!o || o.app !== 'tbh-copilot' || o.v !== 1 || !o.data || typeof o.data !== 'object') return null;
+ const out = {}; for (const k in BACKUP) if (Object.prototype.hasOwnProperty.call(o.data, k)) out[k] = BACKUP[k](o.data[k]);
+ for (const k of SETTINGS) if (typeof o.data[k] === 'string' && word(o.data[k]) !== undefined) out[k] = o.data[k];
+ return Object.keys(out).length ? out : null;
+ }
+ // Combine a cleaned backup with what is stored now. Nothing is deleted: lists are united, the
+ // better record and the longer history win, and for single values the current one stays.
+ function mergeBackup(raw, inc) {
+ const cur = cleanBackup(makeBackup(raw, 0)) || {}, out = {};
+ for (const k in inc) {
+ const a = cur[k], b = inc[k];
+ if (a === undefined) out[k] = b;
+ else if (k === 'tbh_favgear' || k === 'tbh_rscart') out[k] = [...new Set([...a, ...b])];
+ else if (k === 'tbh_progress') out[k] = b.reduce((l, p) => mergeSnapshot(l, p), a);
+ else if (k === 'tbh_records') { out[k] = Object.assign({}, b, a); for (const s in b) if (a[s] > b[s]) out[k][s] = b[s]; }
+ else if (k === 'tbh_pricehist' || k === 'tbh_worthhist') { out[k] = Object.assign({}, b, a); for (const s in b) if (a[s]) { const t = new Map([...b[s], ...a[s]].map(p => [p[0], p])); out[k][s] = [...t.values()].sort((x, y) => x[0] - y[0]).slice(-(k === 'tbh_pricehist' ? 40 : 60)); } }
+ else if (k === 'tbh_statuscal') out[k] = { on: a.on, h: Object.assign({}, b.h, a.h) };
+ else if (k === 'tbh_sellslots') out[k] = a.some(Boolean) ? a : b;
+ else if (typeof a === 'string') out[k] = a;
+ else out[k] = Object.assign({}, b, a);
+ }
+ const raws = {}; for (const k in out) raws[k] = typeof out[k] === 'string' ? out[k] : JSON.stringify(out[k]); return raws;
+ }
+
  // ── Calibration against the in-game status screen ───────────────────────────
  // The player types what the game shows; each figure is converted to the stored unit and compared
  // with the model. unit = stored units per displayed one; speeds may be shown raw or per second.
@@ -1277,7 +1403,7 @@
  // ── Progress history ───────────────────────────────────────────────────────
  // A few numbers per save, dated by the save itself, so loading an old backup fills in its own
  // day. MODEL marks how DPS/EHP were computed: points from another model aren't comparable.
- const MODEL = 2;
+ const MODEL = 3; // 3: Lost gear uses its own rolled stats
  function progressSnapshot(psd, rec) {
  const cs = psd.commonSaveData || {}, t = ticksToMs(cs.lastSavedTime); if (!t) return null;
  const i = DB.stageOrder.indexOf(Number(cs.maxCompletedStage));
@@ -1412,7 +1538,7 @@
 
  const API = { DB, PARAMS, parseSave, recommend, heroStats, powerDelta, runePlan, runeTreeStatus, gearAdvisor,
  bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, enchantAdvisor, apAdvisor,
- xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, cubePlan, synthRecipe, spareItems, statusCheck, readNumber, buildSignature, STATUS_FIELDS, steamNet, disposalPlan, progressSnapshot, mergeSnapshot, MODEL, plagueFarm, chestRates, forecast,
+ xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, cubePlan, synthRecipe, spareItems, upgradeFinder, lootOdds, makeBackup, cleanBackup, mergeBackup, statusCheck, readNumber, buildSignature, STATUS_FIELDS, steamNet, disposalPlan, progressSnapshot, mergeSnapshot, MODEL, plagueFarm, chestRates, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
  runeContrib, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,
