@@ -128,8 +128,14 @@
  }
  const dps = s => avgHit(s) * atkPerSec(s) * PARAMS.BASIC_ATTACK_MULT;
  const dpsOf = (s, delivery, element) => dps(s) * dmgMult(s, delivery, element);
- const refStageLevel = psd => (DB.stages[String((psd.commonSaveData||{}).currentStageKey)] || {}).lvl || 1;
- const refDamage = psd => ((DB.stageThreat||{})[String((psd.commonSaveData||{}).currentStageKey)] || {}).hit || 0;
+ // The farm/survival math only knows campaign stages. While the player is elsewhere (Plaguelands,
+ // a dungeon, a rift), use the last campaign stage the save remembers.
+ function campaignKey(psd) {
+ const cs = psd.commonSaveData || {};
+ return String(DB.stages[String(cs.currentStageKey)] || !DB.stages[String(cs.prevNormalStageKey)] ? cs.currentStageKey : cs.prevNormalStageKey);
+ }
+ const refStageLevel = psd => (DB.stages[campaignKey(psd)] || {}).lvl || 1;
+ const refDamage = psd => ((DB.stageThreat||{})[campaignKey(psd)] || {}).hit || 0;
  function mitigation(armor, stageLevel, damage) {
  stageLevel = stageLevel || 1; damage = damage || 0;
  const a = armor || 0, T = 14 * stageLevel + 12;
@@ -277,7 +283,7 @@
  const stat = farmBonuses(psd);
  const partyLevel = maxPartyLevel(psd);
  const partySize = Math.max(1, party(psd).length);
- const maxC = psd.commonSaveData.maxCompletedStage, curKey = String(psd.commonSaveData.currentStageKey);
+ const maxC = psd.commonSaveData.maxCompletedStage, curKey = campaignKey(psd);
  const ord = DB.stageOrder;
  const idxOf = k => ord.indexOf(Number(k));
  let idxMax = idxOf(maxC) - 1;
@@ -346,7 +352,7 @@
  }
  const offlineUnlocked = psd => ((psd.RuneSaveData||[]).find(r => r.RuneKey === OFFLINE_UNLOCK_RUNE)||{}).Level > 0;
  function idleInfo(psd, elapsedSec) {
- const sl = stageLevelOf(String(psd.commonSaveData.currentStageKey));
+ const sl = stageLevelOf(campaignKey(psd));
  const row = DB.offlineRewards[sl];
  const cap = PARAMS.OFFLINE_CAP_SECONDS;
  if (!row || !offlineUnlocked(psd)) return { unlocked: offlineUnlocked(psd), stageLevel: sl, cap, fullGold: 0, fullExp: 0 };
@@ -714,9 +720,7 @@
  // A save-driven chest planner. Three honest, save-grounded pieces:
  //  (1) the per-type AUTO-OPEN cooldown + stockpile capacity (from chestInfo / runes);
  //  (2) the FIELD-DROP cooldown — the minimum time between two drops of a chest type. It
- //      depends on the difficulty you farm (read from the save's current stage key) and on
- //      the chest type, per the official patch notes (see CHEST_DROP below). It is not
- //      per-stage, so rotating stages cannot earn more chests;
+ //      depends on the chest type and the area you farm (see chestDrop below);
  //  (3) the best reachable stage to farm for chest loot — the wishlist farm (favFarm) when
  //      the player has starred gear, else the recommended farm — annotated with the player's
  //      real clear time and how many clears fit inside one drop window.
@@ -725,25 +729,29 @@
  // never fills; an auto-open SLOWER than drops (boss) only slowly stockpiles — flagged, not
  // given a false precise countdown.
  //
- // Field-drop minimums from the official notes: 1.02.03 (2026-09-14) cut Nightmare normal
- // chests 5 -> 4 min and stage-boss chests 8 -> 6 min, and Hell/Torment stage-boss chests
- // 8 -> 7 min. Everything else keeps the pre-patch 5 min (normal) / 8 min (stage boss). 1.00.24
- // trimmed normal and stage chests "slightly" without publishing numbers, so treat these as
- // upper bounds. No note gives an act-boss figure, so act-boss chests use the normal one.
- // Stage keys encode difficulty in the thousands digit (1101 = Normal 1-1, 2101 = Nightmare 1-1).
+ // Field-drop minimums are each chest's own DropCooldown in the game's item table, looked up by
+ // stage (DB.chestCd): 3 min / 5 min for monster / stage-boss chests across the campaign (2-4 min
+ // on the first stages) and 4 / 6 min in the Plaguelands. Act-boss chests have no cooldown of
+ // their own; they use the monster-chest figure as a cadence for the fill estimate.
+ // Campaign keys carry the difficulty in the thousands digit (2101 = Nightmare 1-1); other areas
+ // (Plaguelands, dungeons, rifts) list theirs in DB.areas.
  const DIFFICULTIES = { 1: 'NORMAL', 2: 'NIGHTMARE', 3: 'HELL', 4: 'TORMENT' };
- function difficultyOf(stageKey) { return DIFFICULTIES[Math.floor((+stageKey || 0) / 1000)] || null; }
- const CHEST_DROP = {
- NORMAL: { normal: 300, boss: 480 }, NIGHTMARE: { normal: 240, boss: 360 },
- HELL: { normal: 300, boss: 420 }, TORMENT: { normal: 300, boss: 420 },
- };
- const CHEST_DROP_COOLDOWN = CHEST_DROP.NORMAL.normal;
- function chestDrop(difficulty) { const d = CHEST_DROP[difficulty] || CHEST_DROP.NORMAL; return { normal: d.normal, boss: d.boss, act: d.normal }; }
+ function difficultyOf(stageKey) {
+ const area = (DB.areas || {})[String(stageKey)]; if (area) return area.diff;
+ return DIFFICULTIES[Math.floor((+stageKey || 0) / 1000)] || null;
+ }
+ const CHEST_DROP_COOLDOWN = 180, BOSS_DROP_COOLDOWN = 300;
+ function chestDrop(stageKey) {
+ const cd = (DB.chestCd || {})[String(stageKey)] || [];
+ const normal = cd[0] || CHEST_DROP_COOLDOWN;
+ return { normal, boss: cd[1] || BOSS_DROP_COOLDOWN, act: normal };
+ }
  function chestPlan(psd, opts) {
  opts = opts || {};
  const cs = (psd && psd.commonSaveData) || {};
  const difficulty = difficultyOf(cs.currentStageKey) || difficultyOf(cs.maxCompletedStage);
- const ci = chestInfo(psd), drops = chestDrop(difficulty), drop = drops.normal;
+ const known = !!(DB.chestCd || {})[String(cs.currentStageKey)];
+ const ci = chestInfo(psd), drops = chestDrop(cs.currentStageKey), drop = drops.normal;
  const types = ['normal', 'boss', 'act'].map(k => {
  const c = ci[k], dk = drops[k];
  const slowOpen = c.unlocked && c.cooldown > dk;
@@ -762,7 +770,7 @@
  if (!best && farm) { const r = farm.recommend || farm.current || farm.frontier;
  if (r) { best = { key: r.key, lvl: r.lvl, label: r.label, clearTime: r.clearTime }; source = 'recommend'; } }
  if (best && best.clearTime > 0) best.clearsPerWindow = drop / best.clearTime;
- return { dropCooldown: drop, difficulty: difficulty || 'NORMAL', difficultyKnown: !!difficulty, drops, types, best, source };
+ return { dropCooldown: drop, difficulty: difficulty || 'NORMAL', difficultyKnown: known, drops, types, best, source };
  }
 
  // ── items the bundled data doesn't know ───────────────────────────────────
@@ -993,7 +1001,7 @@
  const cs = psd.commonSaveData || {}, ord = DB.stageOrder;
  const i = ord.indexOf(Number(cs.maxCompletedStage));
  if (i > 0) return String(ord[i - 1]);
- const ic = ord.indexOf(Number(cs.currentStageKey));
+ const ic = ord.indexOf(Number(campaignKey(psd)));
  return ic >= 0 ? String(ord[ic]) : null;
  }
 
@@ -1101,7 +1109,7 @@
  collect, aggregate, dps, ehp, power, mitigation,
  runeContrib, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,
- bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, difficultyOf, chestDrop, CHEST_DROP_COOLDOWN, unknownItems, versionInTitle, latestPatch, pushPricePoint, priceTrend, buildSnapshot, validSnapshot, relicUids, materialCounts, dungeonProgress, ticksToMs, backupInfo, relicSummary, inventory, storageGrid,
+ bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, campaignKey, difficultyOf, chestDrop, CHEST_DROP_COOLDOWN, unknownItems, versionInTitle, latestPatch, pushPricePoint, priceTrend, buildSnapshot, validSnapshot, relicUids, materialCounts, dungeonProgress, ticksToMs, backupInfo, relicSummary, inventory, storageGrid,
  OFFLINE_RUNES: { gold: OFFLINE_GOLD_RUNES, exp: OFFLINE_EXP_RUNES, unlock: OFFLINE_UNLOCK_RUNE } };
  g.TBHEngine = API;
  if (typeof module !== 'undefined' && module.exports) module.exports = API;

@@ -38,11 +38,11 @@ nothing ever leaves your machine.
 | **Farm optimizer** | The wiki Farming Optimizer idea, automated. It calibrates your real clear rate from your measured gold/sec and ranks every cleared stage by gold/hour and exp/hour, with a sortable table (clear time, EXP/HP and Gold/HP density) and level/gold projections at 1/3/5/8 h. It sends you to the dense, fast stage instead of an unclearable floor. |
 | **Records** | Your fastest clear time per stage — auto-captured as you play and editable by hand — shown next to the meta benchmark from the build videos, so you can see how your runs stack up. |
 | **Idle / return timer** | Offline reward curve, the optimal time to come back (the 8 h cap), and what to park on first. |
-| **Interactive rune tree** | All 197 nodes laid out and colored by category. Pick a category (EXP, Combat, Gold, Items, Chest, Inventory, Offline, Utility) and the tree highlights that branch and lists the three cheapest buyable nodes. Almost-free runes are called out. |
+| **Interactive rune tree** | All 262 nodes laid out and colored by category. Pick a category (EXP, Combat, Gold, Items, Chest, Inventory, Offline, Utility) and the tree highlights that branch and lists the three cheapest buyable nodes. Almost-free runes are called out. |
 | **Gear comparator** | For any slot, the DPS / EHP delta of every item: the ones in your bag and the ones you don't have yet (capped to gear you can realistically farm), with live Steam Market prices, listing links, and **where each item drops**. ★ an item and the Farm tab gains a wishlist view that ranks stages by where your favorites actually drop. |
 | **Shop / build planner** | Pick the effects you want (Decorations, Engravings, Inscriptions), see which materials grant them, and build a cart with live Steam Market prices — then open every listing with one click. |
 | **Sell advisor** | With the market limited to 4 listing slots on an 8 h relist interval, it ranks your tradeable gear and materials by estimated value *per slot* (Steam price × how fast that grade tends to sell), compares each against its NPC gold value, and tracks the four slots with an 8 h countdown and a background "slot free" notification. Liquidity is a labeled estimate by grade, not live Steam volume. |
-| **Chest timers** | Auto-open countdowns for normal / stage-boss / act-boss chests, pre-filled with *your* real cooldowns (base minus your reduction runes) and capacity, read straight from the save. Repeating timer with a synthesized audio alert and a background notification each cycle. Field-drop cooldowns follow the official patch notes for the difficulty you're farming. |
+| **Chest timers** | Auto-open countdowns for normal / stage-boss / act-boss chests, pre-filled with *your* real cooldowns (base minus your reduction runes) and capacity, read straight from the save. Repeating timer with a synthesized audio alert and a background notification each cycle. Field-drop cooldowns come from the game's own data for the area you're in. |
 | **Game news** | The latest official Steam announcements on the Overview, with the newest patch version and a warning when the game is ahead of the bundled data. Items in your save that the data doesn't know yet are listed instead of silently showing as `#key`. |
 | **Price history & alerts** | Every Steam price the app looks up is kept for 30 days, so the Sell list shows a ▲/▼ trend and the stash value gets a sparkline. Star gear and set a target price to get a notification when the cheapest listing drops to it. |
 | **Share a build** | Copy a link that opens a read-only card of your party (classes, levels, DPS/EHP, equipped gear). It holds no save data. |
@@ -111,6 +111,17 @@ node engine/test.cjs    # run the engine test suite (138 assertions vs a real sa
 
 CI runs the same suite on every push. Issues and PRs are welcome — and if the
 co-pilot helps your runs, a ⭐ helps other players find it.
+
+### Updating the game data
+
+The bundles in `engine/` are built from the tables in your own copy of the game, so they can follow a patch
+without waiting for a wiki (the older `update_data.sh` / `build_bundle.py` path reads one that stopped at 1.00.17):
+
+```bash
+pip install UnityPy
+python engine/extract_game.py "<Steam>/steamapps/common/TaskbarHero/TaskBarHero_Data" "<Steam>/steamapps/common/TaskbarHero/Version.txt"
+python engine/build_from_game.py && node engine/bump.cjs && node engine/test.cjs && node engine/smoke.cjs
+```
 
 ## Privacy and ethics
 

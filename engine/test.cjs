@@ -82,7 +82,7 @@ ok(r.farm.frontier && r.farm.frontier.idx >= (r.farm.current ? r.farm.current.id
 
 console.log('\n-- rune tree --');
 const rt = r.runeTree;
-ok(rt && Object.keys(rt.nodes).length === 197, `tree has 197 nodes (got ${rt && Object.keys(rt.nodes).length})`);
+ok(rt && Object.keys(rt.nodes).length === 262, `tree has 262 nodes (got ${rt && Object.keys(rt.nodes).length})`);
 ok(rt.bounds && rt.edges && rt.edges.length > 100, 'tree has bounds + edges');
 const statuses = {};
 for (const n of Object.values(rt.nodes)) statuses[n.status] = (statuses[n.status] || 0) + 1;
@@ -182,12 +182,12 @@ ok(ch.normal.capacity >= 0 && Number.isFinite(ch.normal.capacity), 'chest capaci
 
 console.log('\n-- chest planner --');
 const cp = E.chestPlan(psd, { farm: r.farm, favKeys: [] });
-ok(cp.dropCooldown === 300 && cp.difficulty === 'NORMAL', 'Normal-difficulty normal-chest drop cooldown is 5 min (300s)');
-ok(cp.types.find(t => t.kind === 'boss').dropCooldown === 480, 'Normal-difficulty stage-boss drop cooldown is 8 min (480s)');
+ok(cp.dropCooldown === 180 && cp.difficulty === 'NORMAL', 'normal-chest drop cooldown on 3-1 is 3 min (180s)');
+ok(cp.types.find(t => t.kind === 'boss').dropCooldown === 300, 'stage-boss drop cooldown on 3-1 is 5 min (300s)');
 ok(cp.types.length === 3, 'chestPlan returns the three chest types');
 const cpN = cp.types.find(t => t.kind === 'normal'), cpB = cp.types.find(t => t.kind === 'boss'), cpA = cp.types.find(t => t.kind === 'act');
 ok(cpN.fillSec === null, 'an auto-opened type faster than the drop cadence never fills (fillSec null)');
-ok(cpB.slowOpen === true, 'boss auto-open (600s) is slower than its 480s drop cadence -> flagged slowOpen');
+ok(cpB.slowOpen === true, 'boss auto-open (600s) is slower than its 300s drop cadence -> flagged slowOpen');
 ok(!cpA.unlocked && cpA.fillSec === cpA.capacity * cp.dropCooldown, 'a locked (no auto-open) type fills at capacity x drop cadence');
 ok(cp.best && cp.source === 'recommend', 'with no wishlist the best chest stage falls back to the farm recommend');
 ok(cp.best.clearsPerWindow === cp.dropCooldown / cp.best.clearTime, 'clears-per-window = drop cooldown / real clear time');
@@ -195,18 +195,25 @@ const favKey = inv.find(i => i.key && i.grade) ? inv.find(i => i.key && i.grade)
 const cpFav = E.chestPlan(psd, { farm: r.farm, favKeys: favKey ? [favKey] : [] });
 ok(!favKey || (cpFav.source === 'wishlist' && cpFav.best.favCount >= 1), 'a starred gear key routes the best chest stage to the wishlist farm');
 
-console.log('\n-- chest drops by difficulty (patch 1.02.03) --');
-ok(E.difficultyOf(1301) === 'NORMAL' && E.difficultyOf(2101) === 'NIGHTMARE' && E.difficultyOf(3101) === 'HELL' && E.difficultyOf(4127) === 'TORMENT', 'difficulty is read from the stage key thousands digit');
-ok(E.difficultyOf(9101) === null && E.difficultyOf(undefined) === null, 'unknown stage keys give no difficulty');
-const psdNM = Object.assign({}, psd, { commonSaveData: Object.assign({}, psd.commonSaveData, { currentStageKey: 2101 }) });
-const cpNM = E.chestPlan(psdNM, { farm: r.farm, favKeys: [] });
-ok(cpNM.difficulty === 'NIGHTMARE' && cpNM.dropCooldown === 240, 'Nightmare normal chests drop every 4 min (240s)');
-ok(cpNM.types.find(t => t.kind === 'boss').dropCooldown === 360, 'Nightmare stage-boss chests drop every 6 min (360s)');
-const psdH = Object.assign({}, psd, { commonSaveData: Object.assign({}, psd.commonSaveData, { currentStageKey: 3105 }) });
-ok(E.chestPlan(psdH, {}).types.find(t => t.kind === 'boss').dropCooldown === 420, 'Hell stage-boss chests drop every 7 min (420s)');
-const psdX = Object.assign({}, psd, { commonSaveData: Object.assign({}, psd.commonSaveData, { currentStageKey: 9101, maxCompletedStage: 9101 }) });
-const cpX = E.chestPlan(psdX, {});
-ok(!cpX.difficultyKnown && cpX.dropCooldown === 300, 'an unknown area falls back to the Normal values and says so');
+console.log('\n-- chest drops from the game data --');
+ok(E.difficultyOf(1301) === 'NORMAL' && E.difficultyOf(2101) === 'NIGHTMARE' && E.difficultyOf(3101) === 'HELL' && E.difficultyOf(4105) === 'TORMENT', 'campaign difficulty is read from the stage key');
+ok(E.difficultyOf(201201) === 'NIGHTMARE' && E.difficultyOf(9101) === null, 'Plaguelands difficulty comes from DB.areas; unknown keys give none');
+const at = (key, extra) => Object.assign({}, psd, { commonSaveData: Object.assign({}, psd.commonSaveData, { currentStageKey: key }, extra) });
+const dropsAt = key => { const p = E.chestPlan(at(key), {}); return p.drops.normal + '/' + p.drops.boss; };
+ok(dropsAt(1101) === '120/120' && dropsAt(2101) === '180/300' && dropsAt(4305) === '180/300', 'campaign chests: 2/2 min on 1-1, 3/5 min later at any difficulty');
+ok(dropsAt(201201) === '240/360', 'Plaguelands chests: 4/6 min');
+ok(!E.chestPlan(at(9101), {}).difficultyKnown && dropsAt(9101) === '180/300', 'an area without its own timer falls back to the campaign values and says so');
+
+console.log('\n-- 1.4.0 game data --');
+const D14 = E.DB;
+ok(D14.version.save === '1.4.0' && Object.keys(D14.items).length === 7625, 'bundle is 1.4.0 with every item');
+ok(Object.keys(D14.runeNodes).every(k => D14.runes[k] && D14.runeLevels[String(D14.runes[k].ldk)]), 'every rune node has its rune and levels');
+ok(D14.items['404193'].lvl === 90 && D14.gear['404193'], 'level 90 gear is present with stats');
+ok(D14.items['734001'].type === 'RELIC' && !D14.items['734001'].gt && D14.relics['734001'].v, 'relics are their own type, never a hero-slot gear type');
+ok(D14.items['734001'].nt === 1 && !D14.items['404193'].nt, 'untradable items are flagged, tradable ones are not');
+ok(D14.stages['1101'].totalHP === 560 && D14.stages['1101'].gold === 14 && D14.stages['1101'].exp === 16, 'expected stage totals (1-1) match the previous source');
+const pl = E.recommend(at(201201, { prevNormalStageKey: 1301 }), { elapsedSec: 0 });
+ok(E.campaignKey(at(201201, { prevNormalStageKey: 1301 })) === '1301' && Math.abs(pl.meta.partyDPS - r.meta.partyDPS) < 1e-6 && pl.farm.recommend, 'in the Plaguelands the advice uses the last campaign stage');
 
 console.log('\n-- items newer than the bundled data --');
 ok(E.unknownItems(psd).length === 0, 'the fixture save has no unknown items');

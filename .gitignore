@@ -6,6 +6,7 @@
 # full decompiled game DB (~13 MB). The trimmed engine/gamedata.js bundle IS committed,
 # so the app runs without this. Rebuild with: curl the wiki /data/*.json into data/wiki/
 /data/wiki/
+/data/game/
 # raw wiki page dumps used only for research
 /wiki_*.html
 /wiki_sitemap.xml
