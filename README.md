@@ -91,7 +91,7 @@ One engine drives both surfaces: `engine/engine.js` (UMD, runs in the browser an
 effective DPS/EHP, leveling, the calibrated farm optimizer, idle, the rune tree and planners, and the
 gear and enchant deltas. Every tab calls the same `recommend()`. The stat model uses the exact formulas
 recovered from the game binary (via the community wiki) and was checked against the in-game Status panel,
-and a 138-assertion test suite validates it against a real save on every push.
+and a 163-assertion test suite validates it against a real save on every push.
 
 ```
 index.html            landing page
@@ -106,7 +106,7 @@ data/                 trimmed stage and rune tables
 There is deliberately no toolchain: edit a file, refresh the browser.
 
 ```bash
-node engine/test.cjs    # run the engine test suite (138 assertions vs a real save)
+node engine/test.cjs    # run the engine test suite (163 assertions vs a real save)
 ```
 
 CI runs the same suite on every push. Issues and PRs are welcome — and if the

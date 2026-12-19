@@ -33,10 +33,12 @@ const r = E.recommend(psd, { elapsedSec: 0 });
 
 const byHero = Object.fromEntries(r.heroes.map(h => [h.heroKey, h]));
 console.log('-- power (POWER uses the corrected stage-dependent armor formula @ stage level 23) --');
-approx(byHero[201].power, 307, 10, 'Ranger 201 POWER');
-approx(byHero[401].power, 579, 10, 'Priest 401 POWER');
-approx(byHero[301].power, 405, 10, 'Sorcerer 301 POWER');
-approx(r.meta.partyDPS, 967, 10, 'party DPS');
+// Snapshots of the engine's own output on the fixture (not in-game readings); re-baselined when
+// percentages moved to their real x10 unit and additive projectile damage started counting.
+approx(byHero[201].power, 366, 10, 'Ranger 201 POWER');
+approx(byHero[401].power, 528, 10, 'Priest 401 POWER');
+approx(byHero[301].power, 344, 10, 'Sorcerer 301 POWER');
+approx(r.meta.partyDPS, 1037, 10, 'party DPS');
 eq(r.meta.carryHero, 201, 'damage carry = Ranger 201');
 ok(r.meta.carryShare > 0.4, 'carry share > 40% (Ranger is the plurality carry; correct crit ends the old fake monopoly)');
 approx(byHero[201].stats.AttackSpeed, 245, 5, 'Ranger AttackSpeed (raw)');
@@ -296,10 +298,30 @@ ok(bi.saved > bi.rolling && bi.rolling > bi.daily && Math.abs((bi.saved - bi.dai
 const relS = E.relicSummary(psd14);
 ok(relS.length === 1 && relS[0].reliquary === 794032 && relS[0].relics.join() === '734001,744001', 'relic summary lists the reliquary and its slotted relics by template key');
 
+console.log('\n-- percentage units and relic stats --');
+const heroBy = (save, key) => E.recommend(save, { elapsedSec: 0 }).heroes.find(h => h.heroKey === key);
+// a relic instance as the 1.4.0 save stores it: one slotted reliquary with rolled stats, no relics
+const withRelic = (stats, relic) => Object.assign({}, psd, {
+ itemSaveDatas: psd.itemSaveDatas.concat([{ ItemKey: 794032, UniqueId: '7001', RelicData: { Value: 0, StatModKey: 0, StatTier: 0, InherentStats: stats } }], relic ? [Object.assign({ UniqueId: '7002' }, relic)] : []),
+ relicEquipSaveData: { ReliquarySlots: [{ ReliquaryUid: '7001', RelicUids: relic ? ['7002'] : [] }] } });
+const near = (x, y, tol) => Math.abs(x - y) <= (tol || 1e-6) * Math.max(1, Math.abs(y));
+const base201 = heroBy(psd, 201), base401 = heroBy(psd, 401);
+const dr = withRelic([{ StatType: 34, ModType: 0, Value: 100 }]);
+ok(near(heroBy(dr, 201).ehp, base201.ehp / 0.9), 'DamageReduction 100 is 10%: EHP / 0.9, not a 90% cap');
+ok(near(heroBy(withRelic([{ StatType: 16, ModType: 0, Value: 9999 }]), 201).ehp, base201.ehp / 0.25), 'dodge is capped at 75%');
+const proj = heroBy(withRelic([{ StatType: 53, ModType: 1, Value: 290 }]), 201);
+ok(near(proj.autoDps / base201.autoDps, 1.74 / 1.45), '"29% Increased Projectile Damage" adds to the 45% already on gear (1.74 / 1.45)');
+const hp = withRelic([{ StatType: 5, ModType: 1, Value: 200 }]);
+ok(heroBy(hp, 201).stats.MaxHp > base201.stats.MaxHp && heroBy(hp, 401).stats.MaxHp > base401.stats.MaxHp, 'reliquary stats reach every party member');
+const both = E.relicStatLines(withRelic([{ StatType: 66, ModType: 1, Value: 100 }], { ItemKey: 734001, RelicData: { Value: 130, StatModKey: 108017, StatTier: 5 } }));
+ok(JSON.stringify(both) === JSON.stringify([['AttackSpeed', 'ADDITIVE', 100], ['CastSpeed', 'ADDITIVE', 100], ['MaxHp', 'ADDITIVE', 130]]), 'attack-and-cast speed feeds both stats; a relic uses its rolled value');
+const unslotted = Object.assign({}, dr, { relicEquipSaveData: { ReliquarySlots: [] } });
+ok(near(heroBy(unslotted, 201).ehp, base201.ehp) && E.relicStatLines(psd).length === 0, 'relics only count while slotted; older saves have none');
+
 console.log('\n-- power delta (gear) --');
 const rangerSave = psd.heroSaveDatas.find(h => h.heroKey === 201);
 const d = E.powerDelta(rangerSave, psd, 0, 314141);
-ok(d.dPower > 1000, `swapping Ranger bow->314141 raises POWER by ${round(d.dPower)} (>1000)`);
+ok(d.dPower > 500, `swapping Ranger bow->314141 raises POWER by ${round(d.dPower)} (>500)`);
 ok(Math.abs(d.dEhp) < 1, 'pure weapon swap leaves EHP unchanged');
 
 console.log('\n-- inventory: 9-digit "...900" variant keys fall back to their 6-digit base template --');

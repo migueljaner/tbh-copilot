@@ -96,16 +96,48 @@
  for (const [rst, val] of Object.entries(runeStats || {})) {
  if (RUNE_MAP[rst] && val) add(RUNE_MAP[rst][0], RUNE_MAP[rst][1], val);
  }
+ // slotted relics and reliquaries apply to every party member (1.3.0 notes)
+ for (const [st, mt, v] of relicStatLines(psd, ism)) add(st, mt, v);
  return c;
  }
 
+ // Reliquaries store their rolled stats as the game's own StatType / ModType enum numbers.
+ const STAT_TYPES = { 1: 'AttackDamage', 2: 'AttackSpeed', 3: 'CriticalChance', 4: 'CriticalDamage', 5: 'MaxHp', 6: 'Armor', 7: 'MovementSpeed',
+ 8: 'AreaOfEffect', 10: 'CooldownReduction', 12: 'FireResistance', 13: 'ColdResistance', 14: 'LightningResistance', 15: 'ChaosResistance',
+ 16: 'DodgeChance', 17: 'BlockChance', 20: 'Multistrike', 21: 'HpLeech', 22: 'ProjectileCount', 23: 'HpRegenPerSec', 24: 'PhysicalDamagePercent',
+ 25: 'FireDamagePercent', 26: 'ColdDamagePercent', 27: 'LightningDamagePercent', 28: 'ChaosDamagePercent', 33: 'AddHpPerHit', 34: 'DamageReduction',
+ 40: 'DamageAbsorption', 47: 'IncreaseExpAmount', 49: 'CastSpeed', 50: 'SkillHealIncrease', 51: 'SkillDurationIncrease', 52: 'AllElementalResistance',
+ 53: 'IncreaseProjectileDamage', 54: 'IncreaseMeleeDamage', 55: 'IncreaseAreaOfEffectDamage', 56: 'IncreaseSummonDamage', 58: 'AddHpPerKill',
+ 60: 'ElementalBlockChance', 61: 'ElementalDodgeChance', 66: 'AttackAndCastSpeed', 74: 'GoldAmount' };
+ const MOD_TYPES = ['FLAT', 'ADDITIVE', 'MULTIPLICATIVE'];
+ // The rolled stats of one relic or reliquary instance: [[stat, mod, value], ...]
+ function relicItemStats(item) {
+ const rd = item && item.RelicData, out = []; if (!rd) return out;
+ const sm = rd.StatModKey ? DB.statMods[`${rd.StatModKey}:${rd.StatTier}`] : null;
+ if (sm && rd.Value) out.push([sm.st, sm.mt, rd.Value]);
+ for (const i of rd.InherentStats || []) if (STAT_TYPES[i.StatType] && MOD_TYPES[i.ModType] && i.Value) out.push([STAT_TYPES[i.StatType], MOD_TYPES[i.ModType], i.Value]);
+ return out;
+ }
+ function relicStatLines(psd, ism) {
+ const uids = relicUids(psd); if (!uids.length) return [];
+ ism = ism || itemSaveMap(psd);
+ const out = [];
+ for (const u of uids) for (const [st, mt, v] of relicItemStats(ism[u])) {
+ if (st === 'AttackAndCastSpeed') out.push(['AttackSpeed', mt, v], ['CastSpeed', mt, v]); else out.push([st, mt, v]);
+ }
+ return out;
+ }
+
+ // Percentages are stored x10 (33.6% = 336), so they divide by PERCENT_DIVISOR. These stats have
+ // no base value for an ADDITIVE line to scale: "30% Increased Projectile Damage" is the stat.
+ const PURE_PERCENT = /^Increase|^Skill(Duration|Heal)Increase$|DamagePercent$/;
  function aggregate(c) {
  const out = {};
  for (const [st, mods] of Object.entries(c)) {
  const flat = (mods.FLAT || []).reduce((a, b) => a + b, 0);
  const add = (mods.ADDITIVE || []).reduce((a, b) => a + b, 0);
- let mult = 1; for (const v of mods.MULTIPLICATIVE || []) mult *= (1 + v / 100);
- out[st] = flat * (1 + add / PARAMS.PERCENT_DIVISOR) * mult;
+ let mult = 1; for (const v of mods.MULTIPLICATIVE || []) mult *= (1 + v / PARAMS.PERCENT_DIVISOR);
+ out[st] = (PURE_PERCENT.test(st) ? flat + add : flat * (1 + add / PARAMS.PERCENT_DIVISOR)) * mult;
  }
  return out;
  }
@@ -124,7 +156,8 @@
 
  function dmgMult(s, delivery, element) {
  const elemPct = s[ELEM_KEY[element] || 'PhysicalDamagePercent'] || 0;
- return (1 + (s.Multistrike || 0) / 100) * (1 + (s[INC_KEY[delivery]] || 0) / 100) * (1 + elemPct / 100);
+ const P = PARAMS.PERCENT_DIVISOR;
+ return (1 + (s.Multistrike || 0) / 100) * (1 + (s[INC_KEY[delivery]] || 0) / P) * (1 + elemPct / P);
  }
  const dps = s => avgHit(s) * atkPerSec(s) * PARAMS.BASIC_ATTACK_MULT;
  const dpsOf = (s, delivery, element) => dps(s) * dmgMult(s, delivery, element);
@@ -144,10 +177,11 @@
  return Math.min(red, PARAMS.MITIG_CAP);
  }
  function mitigMult(s, sl, dmg) {
- const dodge = Math.min(s.DodgeChance || 0, s.MaxDodgeChance || 75) / 100;
- const block = Math.min(s.BlockChance || 0, s.MaxBlockChance || 75) / 100;
+ const P = PARAMS.PERCENT_DIVISOR;
+ const dodge = Math.min(s.DodgeChance || 0, 750 + (s.MaxDodgeChance || 0)) / P;
+ const block = Math.min(s.BlockChance || 0, 750 + (s.MaxBlockChance || 0)) / P;
  const armorRed = mitigation(s.Armor || 0, sl, dmg);
- const dr = Math.min(s.DamageReduction || 0, 90) / 100;
+ const dr = Math.min(s.DamageReduction || 0, 900) / P;
  return Math.max(0.01, (1 - dodge) * (1 - block * 0.5) * (1 - armorRed) * (1 - dr));
  }
  const ehp = (s, sl, dmg) => (s.MaxHp || 0) / mitigMult(s, sl, dmg);
@@ -964,12 +998,13 @@
  return { saved: ticksToMs(cs.lastSavedTime), daily: ticksToMs(cs.LastDailyBackUpTime), rolling: ticksToMs(cs.LastRollingBackUpTime) };
  }
 
- // Slotted reliquaries and their relics as template keys (names/stats aren't in the bundled data).
+ // Slotted reliquaries and their relics as template keys and rolled stats.
  function relicSummary(psd) {
- const keyOf = {}; for (const it of (psd && psd.itemSaveDatas) || []) keyOf[String(it.UniqueId)] = it.ItemKey;
+ const byId = {}; for (const it of (psd && psd.itemSaveDatas) || []) byId[String(it.UniqueId)] = it;
+ const ids = sl => (sl.RelicUids || []).filter(r => r && r !== '0').map(r => byId[String(r)]), keyOf = it => (it ? it.ItemKey : null);
  return (((psd && psd.relicEquipSaveData) || {}).ReliquarySlots || []).filter(sl => sl.ReliquaryUid && sl.ReliquaryUid !== '0').map(sl => ({
- reliquary: keyOf[String(sl.ReliquaryUid)] || null,
- relics: (sl.RelicUids || []).filter(r => r && r !== '0').map(r => keyOf[String(r)] || null),
+ reliquary: keyOf(byId[String(sl.ReliquaryUid)]), relics: ids(sl).map(keyOf),
+ stats: relicItemStats(byId[String(sl.ReliquaryUid)]), relicStats: ids(sl).map(relicItemStats),
  }));
  }
 
@@ -1109,7 +1144,7 @@
  collect, aggregate, dps, ehp, power, mitigation,
  runeContrib, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,
- bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, campaignKey, difficultyOf, chestDrop, CHEST_DROP_COOLDOWN, unknownItems, versionInTitle, latestPatch, pushPricePoint, priceTrend, buildSnapshot, validSnapshot, relicUids, materialCounts, dungeonProgress, ticksToMs, backupInfo, relicSummary, inventory, storageGrid,
+ bandOfLevel, dropBands, dropStages, favFarm, chestInfo, chestPlan, relicStatLines, campaignKey, difficultyOf, chestDrop, CHEST_DROP_COOLDOWN, unknownItems, versionInTitle, latestPatch, pushPricePoint, priceTrend, buildSnapshot, validSnapshot, relicUids, materialCounts, dungeonProgress, ticksToMs, backupInfo, relicSummary, inventory, storageGrid,
  OFFLINE_RUNES: { gold: OFFLINE_GOLD_RUNES, exp: OFFLINE_EXP_RUNES, unlock: OFFLINE_UNLOCK_RUNE } };
  g.TBHEngine = API;
  if (typeof module !== 'undefined' && module.exports) module.exports = API;
