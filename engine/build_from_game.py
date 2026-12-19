@@ -77,6 +77,7 @@ def icon_path(i):
 
 
 is_relic = lambda i: i['PARTS'] in ('RELIC', 'RELIQUARY')
+LOST = {g['GearKey'] for g in T['GearInfoData'] if n0(g['EnchantPresetKey'])}
 DB['items'] = {}
 for k, i in ITEMS.items():
     rel = is_relic(i)
@@ -90,6 +91,9 @@ for k, i in ITEMS.items():
         e['lg'] = 1
     if i['ItemSynthesisType'] == 'Material':
         e['sy'] = 1
+    # lo: rift "Lost" gear, whose stats are rolled per item, so the template says nothing of its worth
+    if i['GearKey'] in LOST:
+        e['lo'] = 1
     DB['items'][k] = e
 
 DB['skills'] = {s['SkillKey']: {
@@ -198,6 +202,25 @@ DB['areas'] = {s['StageKey']: {'t': s['STAGETYPE'], 'label': label(s), 'lvl': nu
 DB['chestCd'] = {s['StageKey']: [CD(s['MonsterDropItemKey']), CD(s['BossDropItemKey'])] for s in STAGES
                  if CD(s['MonsterDropItemKey']) or CD(s['BossDropItemKey'])}
 DB['stageLevels'] = SL
+
+# ── Plaguelands: same expected totals, with the intensity's monster HP / attack bonus (x10 %) ──
+plague_mod = collections.defaultdict(dict)
+for r in T['PlagueIntensityInfoData']:
+    assert r['MODTYPE'] == 'ADDITIVE', r
+    plague_mod[int(r['PlagueIntensity'])][r['STATTYPE']] = 1 + n0(r['Value']) / 1000
+DB['plague'] = {}
+for s in STAGES:
+    if s['STAGETYPE'] != 'PLAGUE':
+        continue
+    mod, (e, _) = plague_mod[int(s['StageNo'])], expected(s)
+    ms = {m['MonsterKey']: m for m, _ in mons_of(s)}
+    ms.setdefault(s['BossMonsterKey'], MON[s['BossMonsterKey']])
+    rep_ = max(sorted(ms.values(), key=lambda m: int(m['MonsterKey'])), key=lambda m: n0(m['AttackDamage']))
+    hit = n0(rep_['AttackDamage']) * SL[s['StageLevel']]['atk'] / 100 * mod['AttackDamage']
+    DB['plague'][s['StageKey']] = {
+        'label': label(s), 'n': num(s['StageNo']), 'lvl': num(s['StageLevel']), 'diff': s['STAGEDIFFICULITY'],
+        'waves': num(s['WaveAmount']), 'totalHP': round(e['hp'] * mod['MaxHp']), 'gold': round(e['gold']), 'exp': round(e['exp']),
+        'hit': round(hit, 1), 'dps': round(hit * n0(rep_['AttackSpeed']) / 100, 1), 'perWave': num(s['WaveMonsterAmount'])}
 DB['offlineRewards'] = {r['StageLevel']: {'gold': num(r['BaseGold']), 'exp': num(r['BaseExp']), 'kills': num(r['KillCount']),
                                           'clears': num(r['ClearCount'])} for r in T['OfflineRewardInfoData']}
 
@@ -359,8 +382,31 @@ def grade_odds(box):
         if pick in ITEMS and not n0(d['HeroKeyCondition']):
             w[ITEMS[pick]['GRADE']] += n0(d['Weight'])
     tot = sum(w.values())
-    return [[g, round(w[g] / tot * 100, 2)] for g in DB['grades'] if w[g]]
+    return [[g, round(w[g] / tot * 100, 4)] for g in DB['grades'] if w[g]]
 
+
+# ── chests per stage: [monster chest, expected drops per clear, boss chest, chance per clear], and what
+# each chest holds: grade odds plus the share that is a contaminated relic / reliquary (161xxx, 162xxx) ──
+DB['stageChest'], DB['chestLoot'] = {}, {}
+for s in STAGES:
+    if s['STAGETYPE'] not in ('NORMAL', 'PLAGUE'):
+        continue
+    a, b = s['MonsterDropItemKey'], s['BossDropItemKey']
+    DB['stageChest'][s['StageKey']] = [int(a), round(int(s['WaveAmount']) * int(s['WaveMonsterAmount']) * n0(s['MonsterDropItemRateM']) / 1e6, 4),
+                                       int(b), n0(s['BossDropItemRateM']) / 1e6]
+    for box in (a, b):
+        if box in DB['chestLoot']:
+            continue
+        free = [d for d in drops[ITEMS[box]['DropKey']] if not n0(d['HeroKeyCondition'])]
+        tot = sum(n0(d['Weight']) for d in free)
+        rel = sum(n0(d['Weight']) for d in free if (d['RewardKey'] if d['RewardKey'] in ITEMS else str((g2i.get(d['RewardKey']) or [''])[0]))[:3] in ('161', '162'))
+        gw = collections.Counter()
+        for d in free:
+            i = ITEMS.get(d['RewardKey']) or ITEMS[str(g2i[d['RewardKey']][0])]
+            # soulstones, coins and the like carry a grade too, but it says nothing about their worth
+            if i['ITEMTYPE'] == 'GEAR' or i['ItemSynthesisType'] == 'Material':
+                gw[i['GRADE']] += n0(d['Weight'])
+        DB['chestLoot'][box] = {'g': {g: round(gw[g] / tot * 100, 5) for g in DB['grades'] if gw[g]}, 'rel': round(rel / tot * 100, 3)}
 
 BYKEY = {s['StageKey']: s for s in STAGES}
 DB['rifts'] = []
@@ -373,7 +419,8 @@ for s in STAGES:
     DB['rifts'].append({'key': int(s['StageKey']), 'deep': int(deep['StageKey']), 'lvl': num(s['StageLevel']),
                         'rate': rates.pop() / 1e6, 'deepRate': int(s['CrackDeepRateM']) / 1e6,
                         'from': [int(x['StageKey']) for x in src],
-                        'loot': grade_odds(s['BossDropItemKey']), 'deepLoot': grade_odds(deep['BossDropItemKey'])})
+                        'loot': [[g, round(p, 2)] for g, p in grade_odds(s['BossDropItemKey'])],
+                        'deepLoot': [[g, round(p, 2)] for g, p in grade_odds(deep['BossDropItemKey'])]})
 
 # ── names. Gear names double as Steam market names, so they stay English. ──
 gearnames = {k: EN[i['NameKey']] for k, i in ITEMS.items() if DB['items'][k]['type'] == 'GEAR' and i['NameKey'] in EN}

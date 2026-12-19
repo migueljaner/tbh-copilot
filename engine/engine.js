@@ -314,6 +314,45 @@
  return { clearTime: t, fit, goldPerSec: s.gold * (goldMult || 1) / t, expPerSec: s.exp * fit * (expMult || 1) / t };
  }
 
+ const playedStage = psd => { const k = String((psd.commonSaveData || {}).currentStageKey); return DB.stages[k] || (DB.plague || {})[k] || null; };
+
+ // Chests per hour on a stage. A chest can drop again only after its cooldown, then takes on
+ // average clearTime / p more, p being the drops expected per clear (runes included).
+ function chestRates(stageKey, clearSec, rc) {
+ const c = (DB.stageChest || {})[String(stageKey)]; if (!c || !(clearSec > 0)) return null;
+ const cd = (DB.chestCd || {})[String(stageKey)] || [], P = PARAMS.PERCENT_DIVISOR, pl = DB.plague[String(stageKey)] ? 'Plague' : '';
+ const per = (p, wait, rune) => { const q = p * (1 + (rc[`DropChance${pl}${rune}ChestPercent`] || 0) / P); return q > 0 ? 3600 / ((wait || 0) + clearSec / q) : 0; };
+ const n = per(c[1], cd[0], 'Normal'), b = per(c[3], cd[1], 'StageBoss');
+ const top = DB.grades.slice(DB.grades.indexOf('ARCANA')), share = box => top.reduce((a, g) => a + ((DB.chestLoot[String(box)] || { g: {} }).g[g] || 0), 0) / 100;
+ const rel = box => ((DB.chestLoot[String(box)] || {}).rel || 0) / 100;
+ return { normal: n, boss: b, total: n + b, highPerHour: n * share(c[0]) + b * share(c[2]), relicPerHour: n * rel(c[0]) + b * rel(c[2]) };
+ }
+
+ // ── Plaguelands farm ──────────────────────────────────────────────────────
+ // Ranks the intensities cleared so far (the save counts clears per stage) plus the next one,
+ // with the same clear model as the campaign. Monster HP and attack include the intensity bonus.
+ // The save does not expose Contamination, so how long a stay can last is not modeled.
+ function plagueFarm(psd, farm, heroes, D) {
+ const clears = {};
+ for (const a of (psd && psd.aggregateSaveDatas) || []) if (a.Type === 13 && DB.plague[String(a.SubKey)]) clears[a.SubKey] = Math.max(clears[a.SubKey] || 0, a.Value || 0);
+ const rc = runeContrib(psd), rows = [], order = ['NIGHTMARE', 'HELL', 'TORMENT'];
+ const ct = s => (PARAMS.T_FIXED + farm.tWave * s.waves + s.totalHP / Math.max(1, farm.Dcal)) * (farm.dutyMul || 1);
+ const mk = (key, s, extra) => { const t = ct(s), r = stageRates(s, t, farm.goldMult, farm.expMult, fitFactor(farm.partyLevel, s.lvl));
+ return Object.assign({ key: String(key), label: s.label, lvl: s.lvl, diff: s.diff, clearTime: t, goldPerHour: r.goldPerSec * 3600, expPerHour: r.expPerSec * 3600, chests: chestRates(key, t, rc) }, extra); };
+ let prevDiffOpen = true;
+ for (const d of order) {
+ const all = Object.keys(DB.plague).filter(k => DB.plague[k].diff === d).sort((a, b) => a - b);
+ const done = all.filter(k => clears[k] > 0), last = done[done.length - 1];
+ for (const k of done) rows.push(mk(k, DB.plague[k], { cleared: true, clears: clears[k] }));
+ const next = last ? all[all.indexOf(last) + 1] : (prevDiffOpen && rows.length ? all[0] : null);
+ if (next) { const sv = heroes && heroes.length ? survival(psd, heroes, D, next, last || null) : null; rows.push(mk(next, DB.plague[next], { cleared: false, clears: 0, rating: last && sv ? sv.rating : null })); }
+ prevDiffOpen = done.length > 0;
+ }
+ const ok = rows.filter(r => r.cleared), top = f => ok.slice().sort((a, b) => f(b) - f(a))[0] || null;
+ const camp = farm.recommend ? mk(farm.recommend.key, DB.stages[String(farm.recommend.key)], { cleared: true, campaign: true }) : null;
+ return { rows, campaign: camp, bestGold: top(r => r.goldPerHour), bestExp: top(r => r.expPerHour), bestLoot: top(r => r.chests ? r.chests.highPerHour : 0) };
+ }
+
  function bestFarm(psd, D, opts) {
  opts = opts || {};
  const stat = farmBonuses(psd);
@@ -324,7 +363,10 @@
  const idxOf = k => ord.indexOf(Number(k));
  let idxMax = idxOf(maxC) - 1;
  if (idxMax < 0) idxMax = idxOf(curKey);
- const curStage = DB.stages[curKey];
+ // measured rates describe the stage being played, which may be a Plaguelands one; anywhere else
+ // (dungeon, rift, act boss) they say nothing about farming, so they are ignored
+ const curStage = playedStage(psd);
+ if (!curStage) opts = Object.assign({}, opts, { measuredGoldPerSec: null, measuredExpPerSec: null, measuredClearSec: null });
 
  let Dcal = Math.max(1, D), tWave = PARAMS.T_WAVE, calibrated = false, calSource = 'model';
  let goldMult = stat.goldMult, expMult = stat.expMult;
@@ -373,7 +415,7 @@
  const recommend = bestGold;
  const onBest = !!(current && recommend && recommend.key === current.key);
  const stagesMeasured = fitM ? fitM.n : (calSource === 'clears' ? 1 : 0);
- return { current, recommend, frontier, push, onBest, calibrated, calSource, Dcal, tWave, partyLevel, stagesMeasured,
+ return { current, recommend, frontier, push, onBest, calibrated, calSource, Dcal, tWave, goldMult, expMult, dutyMul, partyLevel, stagesMeasured,
  goldBonusPct: Math.round((goldMult - 1) * 100), expBonusPct: Math.round((expMult - 1) * 100),
  goldOptimal: bestGold, expOptimal: bestExp, bestGold, bestExp, all: rows };
  }
@@ -622,7 +664,8 @@
  }
 
  function stageDanger(psd, heroes, D, stageKey) {
- const s = DB.stages[String(stageKey)], threat = (DB.stageThreat || {})[String(stageKey)];
+ const pl = (DB.plague || {})[String(stageKey)];
+ const s = DB.stages[String(stageKey)] || pl, threat = (DB.stageThreat || {})[String(stageKey)] || pl;
  if (!s || !threat) return null;
  const partyEHP = heroes.reduce((a, h) => a + ehp(h.stats, s.lvl, threat.hit, mitigCap(h.heroKey)), 0);
  const incomingDps = threat.dps * Math.min(threat.perWave || 1, 4);
@@ -1101,28 +1144,108 @@
  }
  return null;
  }
- function cubePlan(psd, opts) {
+ // Items free to use up, with what one unit gives in alchemy (rune bonuses included).
+ function spareItems(psd, opts) {
  opts = opts || {};
  const fav = new Set((opts.favKeys || []).map(String)), keepU = new Set((opts.keepUids || []).map(String)), locked = new Set();
  for (const k of ['stashSaveDatas', 'inventorySaveDatas', 'materialStashSaveDatas']) for (const r of psd[k] || []) if (r.IsBlocked && r.ItemUniqueId) locked.add(String(r.ItemUniqueId));
- const lvl = (psd.cubeSaveLevelData || {}).Level || 1, exp = (psd.cubeSaveLevelData || {}).Exp || 0;
- const syn = (psd.cubeRecipeSaveDatas || []).find(r => r.CubeKey === 100001);
- const maxTier = syn ? Math.floor((syn.MaxUnlockRecipeKey % 1000) / 10) : 1;
  const rc = runeContrib(psd), P = PARAMS.PERCENT_DIVISOR, goldX = 1 + (rc.CubeAlchemyGoldPercent || 0) / P, expX = 1 + (rc.CubeExpPercent || 0) / P;
- const groups = {}, kept = { unique: 0, retired: 0, protected: 0 }; let gold = 0, cubeExp = 0;
+ const kept = { unique: 0, retired: 0, protected: 0 }, items = [];
  for (const i of inventory(psd)) {
  if (i.loc === 'equipped' || i.loc === 'relic' || i.loc === 'trading') continue;
  const idb = DB.items[String(i.key)]; if (!idb) continue;
- const guarded = i.blocked || locked.has(i.uid) || keepU.has(i.uid) || fav.has(String(i.key));
- if (idb.type === 'GEAR' && guarded) { kept.protected++; continue; }
- if (guarded) continue;
- if (idb.type === 'GEAR' && (DB.gear[String(i.key)] || {}).uniq) { kept.unique++; continue; }
- const g = (DB.itemSell[String(i.key)] || 0) * goldX, x = (DB.itemCubeExp[String(i.key)] || 0) * expX;
- gold += g; cubeExp += x;
- if (idb.lg) { kept.retired++; continue; }
- const kind = synthKind(i.key); if (!kind || !idb.grade || idb.grade === 'COSMIC') continue;
- const e = groups[kind + idb.grade] = groups[kind + idb.grade] || { kind, grade: idb.grade, have: 0, levels: [], gold: 0 };
- e.have += i.qty; e.gold += g; if (idb.lvl != null) for (let n = 0; n < i.qty; n++) e.levels.push(idb.lvl);
+ const gear = idb.type === 'GEAR';
+ if (i.blocked || locked.has(i.uid) || keepU.has(i.uid) || fav.has(String(i.key))) { if (gear) kept.protected++; continue; }
+ if (gear && (idb.lo || (DB.gear[String(i.key)] || {}).uniq)) { kept.unique++; continue; }
+ if (idb.lg) kept.retired++;
+ items.push({ uid: i.uid, key: i.key, qty: i.qty, kind: synthKind(i.key), type: idb.type, grade: idb.grade, level: idb.lvl, retired: !!idb.lg,
+ gold: (DB.itemSell[String(i.key)] || 0) * goldX, exp: (DB.itemCubeExp[String(i.key)] || 0) * expX });
+ }
+ return { items, kept };
+ }
+
+ // What the seller receives from a Steam price: the buyer pays seller + 5% Steam + 10% game fee,
+ // each fee rounded down to the cent but at least one cent.
+ function steamNet(price) {
+ const total = Math.round((price || 0) * 100); if (!(total >= 3)) return 0;
+ const paid = r => r + Math.max(1, Math.floor(r * 0.05)) + Math.max(1, Math.floor(r * 0.1));
+ let r = Math.ceil(total / 1.15) + 1; while (r > 0 && paid(r) > total) r--;
+ return r / 100;
+ }
+
+ // ── Sell, synthesize or alchemy? ───────────────────────────────────────────
+ // One verdict per spare item. Money and gold can't be compared, and market slots are scarce, so
+ // the player sets the least a sale must pay (minNet) and what they want otherwise: 'grade'
+ // (complete sets of 9 go to synthesis) or 'gold' (gear goes to alchemy). Near-complete high-grade
+ // sets, and sets whose result would be lower level than the items, are worth keeping for now.
+ function disposalPlan(psd, opts) {
+ opts = Object.assign({ minNet: 0.05, goal: 'grade', priceOf: () => null }, opts);
+ const { items, kept } = spareItems(psd, opts), cube = cubePlan(psd, opts), by = {};
+ for (const i of items) { const e = by[i.key] = by[i.key] || { key: i.key, kind: i.kind, type: i.type, grade: i.grade, level: i.level, retired: i.retired, qty: 0, gold: i.gold }; e.qty += i.qty; }
+ const rows = [], rest = [];
+ for (const e of Object.values(by)) {
+ const tradable = !DB.items[String(e.key)].nt, price = tradable ? opts.priceOf(e.key) : null;
+ e.pending = tradable && price === undefined; e.net = price > 0 ? steamNet(price) : 0;
+ if (e.net > 0 && e.net >= opts.minNet) rows.push(Object.assign(e, { act: 'sell', why: null })); else rest.push(e);
+ }
+ const groups = {}; for (const e of rest) if (e.kind) (groups[e.kind + e.grade] = groups[e.kind + e.grade] || []).push(e); else rows.push(Object.assign(e, { act: e.gold > 0 ? 'alchemy' : 'keep', why: null }));
+ const GI = g => DB.grades.indexOf(g), synths = [];
+ for (const list of Object.values(groups)) {
+ const { kind, grade } = list[0], gear = kind === 'Gear' || kind === 'Accessory', have = list.reduce((a, e) => a + e.qty, 0);
+ const plan = cube.groups.find(g => g.kind === kind && g.grade === grade);
+ const put = (e, qty, act, why) => { if (qty > 0) rows.push(Object.assign({}, e, { qty, act, why: why || null })); };
+ const spare = e => (gear && e.gold > 0 ? 'alchemy' : 'keep');
+ if (gear && opts.goal === 'gold') { for (const e of list) put(e, e.qty, spare(e)); continue; }
+ const levels = []; for (const e of list) for (let n = 0; n < e.qty; n++) if (e.level != null) levels.push(e.level);
+ const rec = gear ? synthRecipe(kind, levels, cube.maxTier) : null, usable = gear ? (rec ? rec.usable : 0) : have;
+ const times = plan && !plan.needCube && grade !== 'COSMIC' ? Math.floor(usable / SYNTH_NEED) : 0;
+ if (!times) {
+ const near = GI(grade) >= GI('ARCANA') || (have >= 5 && grade === 'IMMORTAL');
+ for (const e of list) put(e, e.qty, gear && !near ? spare(e) : 'keep', gear && !near ? null : 'set'); continue;
+ }
+ const avg = levels.reduce((a, b) => a + b, 0) / (levels.length || 1), best = rec ? Math.max(...rec.levels.map(l => l[0])) : 0;
+ if (gear && cube.next && best < avg - 2 && cube.next.maxLvl >= avg - 2) { for (const e of list) put(e, e.qty, 'keep', 'cube'); continue; }
+ let left = times * SYNTH_NEED; synths.push({ kind, grade, times });
+ for (const e of list.slice().sort((a, b) => (a.level || 0) - (b.level || 0) || a.gold - b.gold)) { const q = Math.min(left, e.qty); left -= q; put(e, q, 'synth'); put(e, e.qty - q, gear && GI(grade) < GI('IMMORTAL') ? spare(e) : 'keep', gear && GI(grade) < GI('IMMORTAL') ? null : 'set'); }
+ }
+ const ORDER = { sell: 0, synth: 1, alchemy: 2, keep: 3 };
+ rows.sort((a, b) => ORDER[a.act] - ORDER[b.act] || (a.act === 'sell' ? b.net * b.qty - a.net * a.qty : GI(b.grade) - GI(a.grade) || b.gold - a.gold));
+ const sum = (act, f) => rows.filter(r => r.act === act).reduce((a, r) => a + f(r), 0);
+ return { rows, kept, synths, pending: rows.filter(r => r.pending).length, nextCube: cube.next,
+ totals: { money: sum('sell', r => r.net * r.qty), gold: Math.round(sum('alchemy', r => r.gold * r.qty)), synths: synths.reduce((a, x) => a + x.times, 0) } };
+ }
+
+ // ── Progress history ───────────────────────────────────────────────────────
+ // A few numbers per save, dated by the save itself, so loading an old backup fills in its own
+ // day. MODEL marks how DPS/EHP were computed: points from another model aren't comparable.
+ const MODEL = 2;
+ function progressSnapshot(psd, rec) {
+ const cs = psd.commonSaveData || {}, t = ticksToMs(cs.lastSavedTime); if (!t) return null;
+ const i = DB.stageOrder.indexOf(Number(cs.maxCompletedStage));
+ return { t, h: Math.round((cs.playTime || 0) / 360) / 10, dps: Math.round(rec.meta.partyDPS), ehp: Math.round(rec.heroes.reduce((a, h) => a + h.ehp, 0)),
+ gold: gold(psd), lvl: maxPartyLevel(psd), cube: (psd.cubeSaveLevelData || {}).Level || 0, stage: i >= 0 ? DB.stageOrder[i] : null, m: MODEL };
+ }
+ // one point per calendar day (the latest save of that day wins), oldest first
+ function mergeSnapshot(list, snap, max) {
+ const day = t => { const d = new Date(t); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
+ const out = (Array.isArray(list) ? list : []).filter(p => p && p.t > 0); if (!snap) return out;
+ const j = out.findIndex(p => day(p.t) === day(snap.t));
+ if (j < 0) out.push(snap); else if (snap.t >= out[j].t) out[j] = snap; else return out;
+ out.sort((a, b) => a.t - b.t);
+ return out.length > (max || 400) ? out.slice(out.length - (max || 400)) : out;
+ }
+
+ function cubePlan(psd, opts) {
+ opts = opts || {};
+ const lvl = (psd.cubeSaveLevelData || {}).Level || 1, exp = (psd.cubeSaveLevelData || {}).Exp || 0;
+ const syn = (psd.cubeRecipeSaveDatas || []).find(r => r.CubeKey === 100001);
+ const maxTier = syn ? Math.floor((syn.MaxUnlockRecipeKey % 1000) / 10) : 1;
+ const sp = spareItems(psd, opts), kept = sp.kept, groups = {}; let gold = 0, cubeExp = 0;
+ for (const i of sp.items) {
+ gold += i.gold * i.qty; cubeExp += i.exp * i.qty;
+ if (!i.kind || !i.grade || i.grade === 'COSMIC') continue;
+ const e = groups[i.kind + i.grade] = groups[i.kind + i.grade] || { kind: i.kind, grade: i.grade, have: 0, levels: [], gold: 0 };
+ e.have += i.qty; e.gold += i.gold * i.qty; if (i.level != null) for (let n = 0; n < i.qty; n++) e.levels.push(i.level);
  }
  const out = Object.values(groups).map(e => {
  const gi = DB.grades.indexOf(e.grade), relic = e.kind === 'Relic' || e.kind === 'Reliquary';
@@ -1230,7 +1353,7 @@
 
  const API = { DB, PARAMS, parseSave, recommend, heroStats, powerDelta, runePlan, runeTreeStatus, gearAdvisor,
  bestFarm, idleInfo, levelInfo, survival, stageDanger, partyComp, enchantAdvisor, apAdvisor,
- xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, cubePlan, synthRecipe, forecast,
+ xpForecast, petAdvisor, alchemyValue, gearProgression, runeROI, goldPlan, goalPlan, synthesisPlan, cubePlan, synthRecipe, spareItems, steamNet, disposalPlan, progressSnapshot, mergeSnapshot, MODEL, plagueFarm, chestRates, forecast,
  collect, aggregate, dps, ehp, power, mitigation,
  runeContrib, gold, party, heroSaveMap, gearStatLines, expToNext, partyExp, totalClears, cumXP, ticksToUnix, stageUnlocked,
  bestParkStage, refStageLevel, refDamage, projectLevel, fitFactor,

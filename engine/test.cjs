@@ -367,6 +367,55 @@ ok(grp(mats, 'Material').times === 2, 'material stacks count by quantity (20 -> 
 const boosted = E.cubePlan(cubeSave([[swordI80, 1]], { RuneSaveData: Object.keys(E.DB.runes).filter(k => E.DB.runeLevels[String(E.DB.runes[k].ldk)][1].st === 'CubeAlchemyGoldPercent').slice(0, 1).map(k => ({ RuneKey: +k, Level: 1 })) }));
 ok(boosted.gold > E.DB.itemSell[swordI80], 'alchemy runes raise the gold estimate');
 
+console.log('\n-- plaguelands farm --');
+const PL = E.DB.plague;
+ok(Object.keys(PL).length === 60 && ['NIGHTMARE', 'HELL', 'TORMENT'].every(d => Object.values(PL).filter(x => x.diff === d).length === 20), '60 Plaguelands stages, 20 per difficulty');
+ok(PL[201420].totalHP > PL[201401].totalHP * 100 && PL[201420].hit > PL[201401].hit * 5, 'intensity raises monster HP and attack (x406 and x6 at 20)');
+const cr = E.chestRates(201401, 100, {}), c1 = E.DB.stageChest[201401];
+ok(near(cr.normal, 3600 / (240 + 100 / c1[1])) && near(cr.boss, 3600 / (360 + 100 / c1[3])), 'chests per hour = cooldown + the clears one takes on average');
+ok(E.chestRates(201401, 100, { DropChancePlagueNormalChestPercent: 1000 }).normal > cr.normal && near(E.chestRates(201401, 100, { DropChanceNormalChestPercent: 1000 }).normal, cr.normal), 'only Plaguelands drop runes help there');
+ok(Object.values(E.DB.chestLoot).every(l => Object.values(l.g).reduce((x, y) => x + y, 0) <= 100.01), 'chest grade shares never exceed 100%');
+const plSave = extra => Object.assign({}, psd, { aggregateSaveDatas: [{ Type: 13, SubKey: 201201, Value: 2 }, { Type: 13, SubKey: 201202, Value: 1 }, { Type: 13, SubKey: 201301, Value: 1 }] }, extra);
+const pf = E.plagueFarm(plSave(), r.farm, r.heroes, r.meta.partyDPS);
+ok(pf.rows.filter(x => x.cleared).map(x => x.label).join() === '21-1,21-2,22-1' && pf.rows.filter(x => !x.cleared).map(x => x.label).join() === '21-3,22-2,23-1', 'cleared intensities come from the save, plus the next one of each difficulty');
+ok(E.plagueFarm(Object.assign({}, psd, { aggregateSaveDatas: [] }), r.farm, r.heroes, 1).rows.length === 0, 'nothing is shown before the first Plaguelands clear');
+const inPlague = E.recommend(at(201201, { prevNormalStageKey: 1301 }), { elapsedSec: 0, goldPerSec: 500 }), onNormal = E.recommend(at(1301), { elapsedSec: 0, goldPerSec: 500 });
+ok(inPlague.farm.calSource === 'rate' && Math.abs(inPlague.farm.Dcal - onNormal.farm.Dcal) > 1, 'gold measured in the Plaguelands calibrates against that stage, not the campaign one');
+ok(E.recommend(at(401111, { prevNormalStageKey: 1301 }), { elapsedSec: 0, goldPerSec: 500 }).farm.calSource === 'model', 'rates measured inside a dungeon are ignored');
+
+console.log('\n-- sell, synthesize or alchemy --');
+ok(E.steamNet(1) === 0.88 && E.steamNet(0.03) === 0.01 && E.steamNet(0.02) === 0 && E.steamNet(10) === 8.7, 'Steam net = price minus 5% + 10%, one cent minimum each');
+const [swordA] = pick((i, k) => i.gt === 'SWORD' && i.grade === 'IMMORTAL' && i.lvl === 80 && !i.nt && !i.lg && plain(k));
+const [rareA] = pick((i, k) => i.gt === 'SWORD' && i.grade === 'RARE' && i.lvl === 80 && !i.lg && plain(k));
+const acts = (save, o) => { const m = {}; for (const x of E.disposalPlan(save, o).rows) m[x.act + (x.why ? ':' + x.why : '')] = (m[x.act + (x.why ? ':' + x.why : '')] || 0) + x.qty; return m; };
+const eqo = (x, y) => JSON.stringify(Object.entries(x).sort()) === JSON.stringify(Object.entries(y).sort());
+ok(eqo(acts(cubeSave([[swordA, 2]]), { priceOf: () => 1 }), { sell: 2 }), 'a sale above the minimum wins');
+ok(eqo(acts(cubeSave([[swordA, 2]]), { priceOf: () => 0.03 }), { alchemy: 2 }), 'a sale below the minimum goes to alchemy');
+ok(eqo(acts(cubeSave([[rareA, 11]])), { synth: 9, alchemy: 2 }), 'a full set goes to synthesis, low-grade leftovers to alchemy');
+ok(eqo(acts(cubeSave([[rareA, 11]]), { goal: 'gold' }), { alchemy: 11 }), 'preferring gold sends all of it to alchemy');
+ok(eqo(acts(cubeSave([[swordI80, 6]])), { 'keep:set': 6 }) && eqo(acts(cubeSave([[swordI80, 2]])), { alchemy: 2 }), 'a nearly complete high-grade set is kept');
+const [swordI90] = pick((i, k) => i.gt === 'SWORD' && i.grade === 'IMMORTAL' && i.lvl === 90 && !i.lg && plain(k));
+ok(eqo(acts(cubeSave([[swordI90, 9]])), { 'keep:cube': 9 }), 'Lv90 gear waits for the recipe that gives Lv90 instead of dropping to Lv80');
+const [lost] = pick(i => i.lo), [arc] = pick((i, k) => i.gt === 'SWORD' && i.grade === 'ARCANA' && i.lvl === 80 && !i.lg && !i.lo && plain(k));
+ok(Object.keys(acts(cubeSave([[lost, 9]]))).length === 0 && E.cubePlan(cubeSave([[lost, 9]])).kept.unique === 9, 'Lost gear (stats rolled per item) is never offered up');
+ok(eqo(acts(cubeSave([[arc, 2]])), { 'keep:set': 2 }) && eqo(acts(cubeSave([[arc, 2]]), { goal: 'gold' }), { alchemy: 2 }), 'Arcana gear is only melted when the player prefers gold');
+const dpl = E.disposalPlan(cubeSave([[swordA, 1], [rareA, 9]]), { priceOf: k => k === swordA ? 2 : undefined });
+ok(near(dpl.totals.money, E.steamNet(2)) && dpl.totals.synths === 1, 'totals add up net money and syntheses');
+const spareUnits = E.spareItems(cubeSave([[swordA, 3], [rareA, 11], [oldI, 2]])).items.reduce((x, i) => x + i.qty, 0);
+ok(E.disposalPlan(cubeSave([[swordA, 3], [rareA, 11], [oldI, 2]])).rows.reduce((x, i) => x + i.qty, 0) === spareUnits, 'every spare unit gets exactly one verdict');
+
+console.log('\n-- progress history --');
+const s1 = E.progressSnapshot(psd, r);
+ok(s1 && s1.t === E.ticksToMs(psd.commonSaveData.lastSavedTime) && s1.dps === Math.round(r.meta.partyDPS) && s1.m === E.MODEL, 'a snapshot is dated by the save and tagged with the model');
+const D0 = new Date(2026, 5, 10, 9).getTime(), pt = (t, g) => ({ t, gold: g });
+let hist = E.mergeSnapshot([], pt(D0, 1)); hist = E.mergeSnapshot(hist, pt(D0 + 3600e3, 2));
+ok(hist.length === 1 && hist[0].gold === 2, 'same day: the later save wins');
+ok(E.mergeSnapshot(hist, pt(D0 - 3600e3, 9))[0].gold === 2, 'an older save of the same day changes nothing');
+hist = E.mergeSnapshot(hist, pt(D0 - 5 * 86400e3, 0));
+ok(hist.length === 2 && hist[0].gold === 0, 'an old backup lands on its own day, in order');
+let long = []; for (let q = 0; q < 12; q++) long = E.mergeSnapshot(long, pt(D0 + q * 86400e3, q), 10);
+ok(long.length === 10 && long[0].gold === 2, 'the history keeps the newest days only');
+
 console.log('\n-- power delta (gear) --');
 const rangerSave = psd.heroSaveDatas.find(h => h.heroKey === 201);
 const d = E.powerDelta(rangerSave, psd, 0, 314141);
